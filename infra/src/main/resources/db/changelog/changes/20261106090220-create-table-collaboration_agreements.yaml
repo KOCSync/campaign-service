@@ -1,0 +1,66 @@
+# Điều khoản hợp tác — KOC chính thức tham gia khi có bản confirmed (BR-10.1/10.2).
+databaseChangeLog:
+  - changeSet:
+      id: 20261106090220-create-table-collaboration_agreements
+      author: PhamPhucThien
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: collaboration_agreements
+      changes:
+        - createTable:
+            tableName: collaboration_agreements
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  constraints:
+                    primaryKey: true
+                    primaryKeyName: pk_collaboration_agreements
+                    nullable: false
+              - column:
+                  name: workspace_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_collaboration_agreements_workspace_id
+                    references: collaboration_workspaces(id)
+              - column:
+                  name: terms_version
+                  type: varchar(50)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: status
+                  type: varchar(20)
+                  defaultValue: pending
+                  constraints:
+                    nullable: false
+              - column:
+                  name: confirmed_at
+                  type: timestamptz
+              - column:
+                  name: created_at
+                  type: timestamptz
+                  defaultValueComputed: now()
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_by
+                  type: uuid
+                  remarks: identity.users.id, null = system
+              - column:
+                  name: updated_at
+                  type: timestamptz
+                  defaultValueComputed: now()
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_by
+                  type: uuid
+                  remarks: identity.users.id, null = system
+        - sql:
+            sql: ALTER TABLE collaboration_agreements ADD CONSTRAINT ck_collaboration_agreements_status CHECK (status IN ('pending', 'confirmed', 'superseded'))
+        - sql:
+            sql: CREATE UNIQUE INDEX uk_collaboration_agreements_current ON collaboration_agreements (workspace_id) WHERE status IN ('pending', 'confirmed')

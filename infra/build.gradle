@@ -1,0 +1,13 @@
+dependencies {
+    api project(':core')
+
+    implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
+    // Có sẵn để bật khi cần, nhưng mặc định tắt: schema do repo database-migration quản lý.
+    implementation 'org.liquibase:liquibase-core'
+    // SecurityContext → created_by/updated_by
+    implementation 'org.springframework.security:spring-security-core'
+    runtimeOnly 'org.postgresql:postgresql'
+
+    compileOnly 'org.projectlombok:lombok'
+    annotationProcessor 'org.projectlombok:lombok'
+}

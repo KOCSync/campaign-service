@@ -1,0 +1,46 @@
+package com.coreflows.campaign.core.application.port.in;
+
+import com.coreflows.campaign.core.domain.model.Invitation;
+import com.coreflows.campaign.core.domain.model.Message;
+import com.coreflows.campaign.core.domain.model.Task;
+import com.coreflows.campaign.core.domain.model.Workspace;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+
+/**
+ * Workspace Business ↔ KOC: điều khoản, task, tin nhắn. Người tham gia = Business chủ campaign + KOC được mời;
+ * Admin/Moderator xem được để xử lý tranh chấp (FC7).
+ */
+public interface CollaborationUseCase {
+
+    WorkspaceView get(Actor actor, UUID workspaceId);
+
+    /** KOC đồng ý điều khoản hiện tại → chính thức tham gia campaign (BR-10.1). */
+    WorkspaceView confirmAgreement(Actor actor, UUID workspaceId);
+
+    /** Business đổi điều khoản → KOC phải xác nhận lại (BR-10.2). */
+    WorkspaceView reviseTerms(Actor actor, UUID workspaceId, String termsVersion);
+
+    Task createTask(Actor actor, UUID workspaceId, String title, String description, Instant deadline);
+
+    List<Task> listTasks(Actor actor, UUID workspaceId);
+
+    Task changeTaskStatus(Actor actor, UUID taskId, TaskAction action);
+
+    Message sendMessage(Actor actor, UUID workspaceId, String message);
+
+    PageResult<Message> listMessages(Actor actor, UUID workspaceId, PageQuery page);
+
+    /** Job hệ thống — số task vừa gắn overdue (BR-5.3). */
+    int flagOverdueTasks();
+
+    /** START/SUBMIT: KOC. REQUEST_REVISION/COMPLETE: Business chủ campaign. */
+    enum TaskAction {
+        START, SUBMIT, REQUEST_REVISION, COMPLETE
+    }
+
+    record WorkspaceView(Workspace workspace, Invitation invitation) {
+    }
+}

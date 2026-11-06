@@ -1,0 +1,62 @@
+# KPI kỳ vọng (BR-1.1, BR-6.1).
+databaseChangeLog:
+  - changeSet:
+      id: 20261106090130-create-table-campaign_kpis
+      author: PhamPhucThien
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: campaign_kpis
+      changes:
+        - createTable:
+            tableName: campaign_kpis
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  constraints:
+                    primaryKey: true
+                    primaryKeyName: pk_campaign_kpis
+                    nullable: false
+              - column:
+                  name: campaign_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_campaign_kpis_campaign_id
+                    references: campaigns(id)
+              - column:
+                  name: kpi_name
+                  type: varchar(100)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: target_value
+                  type: numeric(18,4)
+              - column:
+                  name: created_at
+                  type: timestamptz
+                  defaultValueComputed: now()
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_by
+                  type: uuid
+                  remarks: identity.users.id, null = system
+              - column:
+                  name: updated_at
+                  type: timestamptz
+                  defaultValueComputed: now()
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_by
+                  type: uuid
+                  remarks: identity.users.id, null = system
+        - createIndex:
+            tableName: campaign_kpis
+            indexName: idx_campaign_kpis_campaign_id
+            columns:
+              - column:
+                  name: campaign_id

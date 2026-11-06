@@ -1,0 +1,50 @@
+server:
+  port: ${SERVER_PORT:8080}
+
+spring:
+  application:
+    name: campaign-service
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/campaign_dev}
+    username: ${DB_USERNAME:postgres}
+    password: ${DB_PASSWORD:postgres}
+  jackson:
+    mapper:
+      accept-case-insensitive-enums: true
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: none
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+  # Schema chuẩn nằm ở repo database-migration (changelog/campaign/) — Job trên k8s chạy, service KHÔNG tự migrate.
+  # infra/src/main/resources/db/changelog/ là bản sao để chạy local: LIQUIBASE_ENABLED=true.
+  # Sửa schema: sửa bên database-migration trước, rồi copy sang đây (changeset có precondition nên chạy trùng vẫn an toàn).
+  liquibase:
+    enabled: ${LIQUIBASE_ENABLED:false}
+    change-log: classpath:db/changelog/db.changelog-master.yaml
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          # JWKS của identity-service (nhớ context path /identity). k8s: URL nội bộ cluster, không qua gateway.
+          jwk-set-uri: ${JWT_JWK_SET_URI:http://localhost:8081/identity/.well-known/jwks.json}
+          # Chỉ dùng để kiểm claim "iss" (đã có jwk-set-uri nên không gọi discovery)
+          issuer-uri: ${JWT_ISSUER:identity-service}
+
+campaign:
+  jobs:
+    enabled: ${CAMPAIGN_JOBS_ENABLED:true}
+    interval: ${CAMPAIGN_JOBS_INTERVAL:PT1M}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true

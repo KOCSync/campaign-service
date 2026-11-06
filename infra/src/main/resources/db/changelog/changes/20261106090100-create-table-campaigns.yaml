@@ -1,0 +1,94 @@
+# Campaign (BR-1.x, FR-03). Tenant = business_id.
+databaseChangeLog:
+  - changeSet:
+      id: 20261106090100-create-table-campaigns
+      author: PhamPhucThien
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: campaigns
+      changes:
+        - createTable:
+            tableName: campaigns
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  constraints:
+                    primaryKey: true
+                    primaryKeyName: pk_campaigns
+                    nullable: false
+              - column:
+                  name: business_id
+                  type: uuid
+                  remarks: business-service.business_profiles.id — tenant (không FK)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: payment_model
+                  type: varchar(20)
+              - column:
+                  name: name
+                  type: varchar(255)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: objective
+                  type: text
+              - column:
+                  name: budget
+                  type: numeric(18,2)
+              - column:
+                  name: required_koc_qty
+                  type: integer
+              - column:
+                  name: status
+                  type: varchar(20)
+                  defaultValue: draft
+                  constraints:
+                    nullable: false
+              - column:
+                  name: start_date
+                  type: date
+              - column:
+                  name: end_date
+                  type: date
+              - column:
+                  name: created_at
+                  type: timestamptz
+                  defaultValueComputed: now()
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_by
+                  type: uuid
+                  remarks: identity.users.id, null = system
+              - column:
+                  name: updated_at
+                  type: timestamptz
+                  defaultValueComputed: now()
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_by
+                  type: uuid
+                  remarks: identity.users.id, null = system
+        - sql:
+            sql: ALTER TABLE campaigns ADD CONSTRAINT ck_campaigns_status CHECK (status IN ('draft', 'ready_to_recruit', 'active', 'completed', 'cancelled'))
+        - sql:
+            sql: ALTER TABLE campaigns ADD CONSTRAINT ck_campaigns_payment_model CHECK (payment_model IS NULL OR payment_model IN ('fixed', 'kpi_bonus', 'commission', 'penalty'))
+        - sql:
+            sql: ALTER TABLE campaigns ADD CONSTRAINT ck_campaigns_budget CHECK (budget IS NULL OR budget >= 0)
+        - sql:
+            sql: ALTER TABLE campaigns ADD CONSTRAINT ck_campaigns_required_koc_qty CHECK (required_koc_qty IS NULL OR required_koc_qty > 0)
+        - sql:
+            sql: ALTER TABLE campaigns ADD CONSTRAINT ck_campaigns_dates CHECK (start_date IS NULL OR end_date IS NULL OR end_date >= start_date)
+        - createIndex:
+            tableName: campaigns
+            indexName: idx_campaigns_business_id_status
+            columns:
+              - column:
+                  name: business_id
+              - column:
+                  name: status

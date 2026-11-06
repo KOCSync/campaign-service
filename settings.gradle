@@ -1,0 +1,8 @@
+rootProject.name = 'campaign-service'
+
+// Hexagonal modules (giống identity-service):
+//   core  — domain + application (use cases, ports). Pure Java, không phụ thuộc framework.
+//   api   — inbound adapters: REST controllers, DTO, security filter chain (verify JWT của identity-service).
+//   infra — outbound adapters: JPA/PostgreSQL, JPA auditing, transaction.
+//   apps  — Spring Boot entrypoint, wiring use case beans, scheduler, application.yml.
+include 'core', 'api', 'infra', 'apps'

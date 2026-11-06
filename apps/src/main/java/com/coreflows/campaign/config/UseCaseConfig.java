@@ -1,0 +1,47 @@
+package com.coreflows.campaign.config;
+
+import com.coreflows.campaign.core.application.port.out.Repositories.CampaignRepositoryPort;
+import com.coreflows.campaign.core.application.port.out.Repositories.InvitationRepositoryPort;
+import com.coreflows.campaign.core.application.port.out.Repositories.MessageRepositoryPort;
+import com.coreflows.campaign.core.application.port.out.Repositories.TaskRepositoryPort;
+import com.coreflows.campaign.core.application.port.out.Repositories.WorkspaceRepositoryPort;
+import com.coreflows.campaign.core.application.port.out.TransactionPort;
+import com.coreflows.campaign.core.application.service.CampaignService;
+import com.coreflows.campaign.core.application.service.CollaborationService;
+import com.coreflows.campaign.core.application.service.RecruitmentService;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+
+import java.time.Clock;
+
+/**
+ * Wiring cho application layer — lớp service không phụ thuộc Spring nên được khai báo bean ở đây.
+ */
+@Configuration
+public class UseCaseConfig {
+
+    @Bean
+    Clock clock() {
+        return Clock.systemUTC();
+    }
+
+    @Bean
+    CampaignService campaignService(CampaignRepositoryPort campaigns, InvitationRepositoryPort invitations,
+                                    WorkspaceRepositoryPort workspaces, TransactionPort tx) {
+        return new CampaignService(campaigns, invitations, workspaces, tx);
+    }
+
+    @Bean
+    RecruitmentService recruitmentService(CampaignRepositoryPort campaigns, InvitationRepositoryPort invitations,
+                                          WorkspaceRepositoryPort workspaces, TransactionPort tx, Clock clock) {
+        return new RecruitmentService(campaigns, invitations, workspaces, tx, clock);
+    }
+
+    @Bean
+    CollaborationService collaborationService(CampaignRepositoryPort campaigns,
+                                              InvitationRepositoryPort invitations,
+                                              WorkspaceRepositoryPort workspaces, TaskRepositoryPort tasks,
+                                              MessageRepositoryPort messages, TransactionPort tx, Clock clock) {
+        return new CollaborationService(campaigns, invitations, workspaces, tasks, messages, tx, clock);
+    }
+}

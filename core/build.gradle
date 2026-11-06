@@ -1,0 +1,1 @@
+// Domain + application layer: KHÔNG thêm dependency framework (Spring, JPA, Jakarta...) vào đây.

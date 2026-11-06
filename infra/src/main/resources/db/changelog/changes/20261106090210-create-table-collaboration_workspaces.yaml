@@ -1,0 +1,58 @@
+# Workspace tự sinh khi KOC accept (BR-2.4, FR-08).
+databaseChangeLog:
+  - changeSet:
+      id: 20261106090210-create-table-collaboration_workspaces
+      author: PhamPhucThien
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: collaboration_workspaces
+      changes:
+        - createTable:
+            tableName: collaboration_workspaces
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  constraints:
+                    primaryKey: true
+                    primaryKeyName: pk_collaboration_workspaces
+                    nullable: false
+              - column:
+                  name: invitation_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+                    unique: true
+                    uniqueConstraintName: uk_collaboration_workspaces_invitation_id
+                    foreignKeyName: fk_collaboration_workspaces_invitation_id
+                    references: invitations(id)
+              - column:
+                  name: status
+                  type: varchar(20)
+                  defaultValue: active
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: timestamptz
+                  defaultValueComputed: now()
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_by
+                  type: uuid
+                  remarks: identity.users.id, null = system
+              - column:
+                  name: updated_at
+                  type: timestamptz
+                  defaultValueComputed: now()
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_by
+                  type: uuid
+                  remarks: identity.users.id, null = system
+        - sql:
+            sql: ALTER TABLE collaboration_workspaces ADD CONSTRAINT ck_collaboration_workspaces_status CHECK (status IN ('active', 'closed', 'cancelled'))

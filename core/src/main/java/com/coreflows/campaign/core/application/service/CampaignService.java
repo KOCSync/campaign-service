@@ -1,0 +1,176 @@
+package com.coreflows.campaign.core.application.service;
+
+import com.coreflows.campaign.core.application.port.in.Actor;
+import com.coreflows.campaign.core.application.port.in.CampaignUseCase;
+import com.coreflows.campaign.core.application.port.in.PageQuery;
+import com.coreflows.campaign.core.application.port.in.PageResult;
+import com.coreflows.campaign.core.application.port.out.Repositories.CampaignRepositoryPort;
+import com.coreflows.campaign.core.application.port.out.Repositories.InvitationRepositoryPort;
+import com.coreflows.campaign.core.application.port.out.Repositories.WorkspaceRepositoryPort;
+import com.coreflows.campaign.core.application.port.out.TransactionPort;
+import com.coreflows.campaign.core.domain.exception.NotFoundException;
+import com.coreflows.campaign.core.domain.exception.OperationNotPermittedException;
+import com.coreflows.campaign.core.domain.model.Campaign;
+import com.coreflows.campaign.core.domain.model.CampaignChildren.BudgetChange;
+import com.coreflows.campaign.core.domain.model.CampaignChildren.Kpi;
+import com.coreflows.campaign.core.domain.model.CampaignChildren.Milestone;
+import com.coreflows.campaign.core.domain.model.CampaignDetails;
+import com.coreflows.campaign.core.domain.model.CampaignStatus;
+import com.coreflows.campaign.core.domain.model.UserRole;
+import com.coreflows.campaign.core.domain.model.Workspace;
+
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.UUID;
+import java.util.function.Consumer;
+
+public class CampaignService implements CampaignUseCase {
+
+    private final CampaignRepositoryPort campaigns;
+    private final InvitationRepositoryPort invitations;
+    private final WorkspaceRepositoryPort workspaces;
+    private final TransactionPort tx;
+
+    public CampaignService(CampaignRepositoryPort campaigns, InvitationRepositoryPort invitations,
+                           WorkspaceRepositoryPort workspaces, TransactionPort tx) {
+        this.campaigns = campaigns;
+        this.invitations = invitations;
+        this.workspaces = workspaces;
+        this.tx = tx;
+    }
+
+    @Override
+    public Campaign create(Actor actor, CampaignDetails details) {
+        Access.requireBusiness(actor);
+        return campaigns.save(Campaign.draft(actor.businessProfileId(), details));
+    }
+
+    @Override
+    public Campaign get(Actor actor, UUID campaignId) {
+        Campaign campaign = load(campaignId);
+        boolean invitedKoc = actor.role() == UserRole.KOC && actor.kocProfileId() != null
+                && invitations.findByCampaignId(campaignId).stream().anyMatch(i -> actor.isKoc(i.getKocId()));
+        if (!actor.isStaff() && !actor.isBusinessOf(campaign.getBusinessId()) && !invitedKoc) {
+            throw new OperationNotPermittedException("Not allowed to view this campaign");
+        }
+        return campaign;
+    }
+
+    @Override
+    public PageResult<Campaign> search(Actor actor, UUID businessId, CampaignStatus status, PageQuery page) {
+        if (actor.isStaff()) {
+            return campaigns.search(businessId, status, page);
+        }
+        Access.requireBusiness(actor);
+        // Business chỉ thấy campaign của chính mình, bỏ qua businessId truyền vào (BR-8.3)
+        return campaigns.search(actor.businessProfileId(), status, page);
+    }
+
+    @Override
+    public Campaign updateDetails(Actor actor, UUID campaignId, CampaignDetails details) {
+        return mutate(actor, campaignId, c -> c.updateDetails(details));
+    }
+
+    @Override
+    public Campaign changeRequirement(Actor actor, UUID campaignId, RequirementCommand command) {
+        return mutate(actor, campaignId, c -> c.changeRequirement(
+                command.mandatoryHashtags(), command.publicationSchedule(), command.brandGuidelines()));
+    }
+
+    @Override
+    public Campaign replaceContentFormats(Actor actor, UUID campaignId, List<String> formats) {
+        return mutate(actor, campaignId, c -> c.replaceContentFormats(formats));
+    }
+
+    @Override
+    public Campaign replaceKpis(Actor actor, UUID campaignId, List<KpiCommand> kpis) {
+        List<Kpi> items = kpis.stream()
+                .map(k -> new Kpi(UUID.randomUUID(), k.kpiName(), k.targetValue(), null))
+                .toList();
+        return mutate(actor, campaignId, c -> c.replaceKpis(items));
+    }
+
+    @Override
+    public Campaign replaceMilestones(Actor actor, UUID campaignId, List<MilestoneCommand> milestones) {
+        List<Milestone> items = milestones.stream()
+                .map(m -> new Milestone(UUID.randomUUID(), m.name(), m.dueDate(), m.weightPercent(), null))
+                .toList();
+        return mutate(actor, campaignId, c -> c.replaceMilestones(items));
+    }
+
+    @Override
+    public Campaign submitForRecruitment(Actor actor, UUID campaignId) {
+        return mutate(actor, campaignId, Campaign::submitForRecruitment);
+    }
+
+    @Override
+    public Campaign activate(Actor actor, UUID campaignId) {
+        return mutate(actor, campaignId,
+                c -> c.activate(workspaces.existsConfirmedAgreementForCampaign(c.getId())));
+    }
+
+    @Override
+    public Campaign complete(Actor actor, UUID campaignId) {
+        return finish(actor, campaignId, false);
+    }
+
+    @Override
+    public Campaign cancel(Actor actor, UUID campaignId) {
+        return finish(actor, campaignId, true);
+    }
+
+    @Override
+    public BudgetChange changeBudget(Actor actor, UUID campaignId, BigDecimal newBudget, String reason) {
+        return tx.inTransaction(() -> {
+            Campaign campaign = loadForUpdate(campaignId);
+            Access.requireOwner(actor, campaign);
+            BudgetChange change = campaign.changeBudget(newBudget, reason);
+            campaigns.save(campaign);
+            return campaigns.saveBudgetChange(change);
+        });
+    }
+
+    @Override
+    public List<BudgetChange> budgetHistory(Actor actor, UUID campaignId) {
+        Campaign campaign = load(campaignId);
+        if (!actor.isStaff()) {
+            Access.requireOwner(actor, campaign);
+        }
+        return campaigns.findBudgetChanges(campaignId);
+    }
+
+    /** Campaign kết thúc → mọi workspace chuyển chỉ đọc (closed / cancelled). */
+    private Campaign finish(Actor actor, UUID campaignId, boolean cancelled) {
+        return tx.inTransaction(() -> {
+            Campaign campaign = loadForUpdate(campaignId);
+            Access.requireOwner(actor, campaign);
+            if (cancelled) {
+                campaign.cancel();
+            } else {
+                campaign.complete();
+            }
+            for (Workspace workspace : workspaces.findByCampaignId(campaignId)) {
+                workspace.close(cancelled);
+                workspaces.save(workspace);
+            }
+            return campaigns.save(campaign);
+        });
+    }
+
+    private Campaign mutate(Actor actor, UUID campaignId, Consumer<Campaign> change) {
+        return tx.inTransaction(() -> {
+            Campaign campaign = loadForUpdate(campaignId);
+            Access.requireOwner(actor, campaign);
+            change.accept(campaign);
+            return campaigns.save(campaign);
+        });
+    }
+
+    private Campaign load(UUID id) {
+        return campaigns.findById(id).orElseThrow(() -> new NotFoundException("Campaign", id));
+    }
+
+    private Campaign loadForUpdate(UUID id) {
+        return campaigns.findByIdForUpdate(id).orElseThrow(() -> new NotFoundException("Campaign", id));
+    }
+}

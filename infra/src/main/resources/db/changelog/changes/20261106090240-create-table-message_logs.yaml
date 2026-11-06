@@ -1,0 +1,73 @@
+# Tin nhắn workspace — lưu vĩnh viễn, không xoá (BR-3.4).
+databaseChangeLog:
+  - changeSet:
+      id: 20261106090240-create-table-message_logs
+      author: PhamPhucThien
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: message_logs
+      changes:
+        - createTable:
+            tableName: message_logs
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  constraints:
+                    primaryKey: true
+                    primaryKeyName: pk_message_logs
+                    nullable: false
+              - column:
+                  name: workspace_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_message_logs_workspace_id
+                    references: collaboration_workspaces(id)
+              - column:
+                  name: sender_id
+                  type: uuid
+                  remarks: identity.users.id (không FK)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: message
+                  type: text
+                  constraints:
+                    nullable: false
+              - column:
+                  name: sent_at
+                  type: timestamptz
+                  defaultValueComputed: now()
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: timestamptz
+                  defaultValueComputed: now()
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_by
+                  type: uuid
+                  remarks: identity.users.id, null = system
+              - column:
+                  name: updated_at
+                  type: timestamptz
+                  defaultValueComputed: now()
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_by
+                  type: uuid
+                  remarks: identity.users.id, null = system
+        - createIndex:
+            tableName: message_logs
+            indexName: idx_message_logs_workspace_id_sent_at
+            columns:
+              - column:
+                  name: workspace_id
+              - column:
+                  name: sent_at

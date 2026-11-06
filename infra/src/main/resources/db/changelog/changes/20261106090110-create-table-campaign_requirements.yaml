@@ -1,0 +1,59 @@
+# Yêu cầu nội dung của campaign — 1-1 với campaigns (BR-4.2).
+databaseChangeLog:
+  - changeSet:
+      id: 20261106090110-create-table-campaign_requirements
+      author: PhamPhucThien
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: campaign_requirements
+      changes:
+        - createTable:
+            tableName: campaign_requirements
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  constraints:
+                    primaryKey: true
+                    primaryKeyName: pk_campaign_requirements
+                    nullable: false
+              - column:
+                  name: campaign_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+                    unique: true
+                    uniqueConstraintName: uk_campaign_requirements_campaign_id
+                    foreignKeyName: fk_campaign_requirements_campaign_id
+                    references: campaigns(id)
+              - column:
+                  name: mandatory_hashtags
+                  type: varchar(1000)
+              - column:
+                  name: publication_schedule
+                  type: varchar(1000)
+              - column:
+                  name: brand_guidelines
+                  type: text
+              - column:
+                  name: created_at
+                  type: timestamptz
+                  defaultValueComputed: now()
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_by
+                  type: uuid
+                  remarks: identity.users.id, null = system
+              - column:
+                  name: updated_at
+                  type: timestamptz
+                  defaultValueComputed: now()
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_by
+                  type: uuid
+                  remarks: identity.users.id, null = system

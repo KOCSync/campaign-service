@@ -1,0 +1,88 @@
+package com.coreflows.campaign.core.application.port.out;
+
+import com.coreflows.campaign.core.application.port.in.PageQuery;
+import com.coreflows.campaign.core.application.port.in.PageResult;
+import com.coreflows.campaign.core.domain.model.Campaign;
+import com.coreflows.campaign.core.domain.model.CampaignChildren.BudgetChange;
+import com.coreflows.campaign.core.domain.model.CampaignStatus;
+import com.coreflows.campaign.core.domain.model.Invitation;
+import com.coreflows.campaign.core.domain.model.InvitationStatus;
+import com.coreflows.campaign.core.domain.model.Message;
+import com.coreflows.campaign.core.domain.model.Task;
+import com.coreflows.campaign.core.domain.model.Workspace;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+/** Outbound port cho persistence — infra implement bằng JPA/PostgreSQL. */
+public final class Repositories {
+
+    private Repositories() {
+    }
+
+    public interface CampaignRepositoryPort {
+
+        Optional<Campaign> findById(UUID id);
+
+        /** Khoá row campaign tới hết transaction — dùng khi đếm slot KOC (BR-2.5). */
+        Optional<Campaign> findByIdForUpdate(UUID id);
+
+        PageResult<Campaign> search(UUID businessId, CampaignStatus status, PageQuery page);
+
+        Campaign save(Campaign campaign);
+
+        BudgetChange saveBudgetChange(BudgetChange change);
+
+        List<BudgetChange> findBudgetChanges(UUID campaignId);
+    }
+
+    public interface InvitationRepositoryPort {
+
+        Optional<Invitation> findById(UUID id);
+
+        List<Invitation> findByCampaignId(UUID campaignId);
+
+        PageResult<Invitation> findByKocId(UUID kocId, InvitationStatus status, PageQuery page);
+
+        long countByCampaignIdAndStatus(UUID campaignId, InvitationStatus status);
+
+        /** Có lời mời pending/accepted cho cặp campaign + KOC chưa. */
+        boolean existsOpen(UUID campaignId, UUID kocId);
+
+        List<Invitation> findPendingWithDeadlineBefore(Instant now);
+
+        Invitation save(Invitation invitation);
+    }
+
+    public interface WorkspaceRepositoryPort {
+
+        Optional<Workspace> findById(UUID id);
+
+        List<Workspace> findByCampaignId(UUID campaignId);
+
+        /** Campaign đã có ít nhất 1 KOC xác nhận điều khoản chưa (BR-10.1). */
+        boolean existsConfirmedAgreementForCampaign(UUID campaignId);
+
+        Workspace save(Workspace workspace);
+    }
+
+    public interface TaskRepositoryPort {
+
+        Optional<Task> findById(UUID id);
+
+        List<Task> findByWorkspaceId(UUID workspaceId);
+
+        List<Task> findOverdueCandidates(Instant now);
+
+        Task save(Task task);
+    }
+
+    public interface MessageRepositoryPort {
+
+        PageResult<Message> findByWorkspaceId(UUID workspaceId, PageQuery page);
+
+        Message save(Message message);
+    }
+}

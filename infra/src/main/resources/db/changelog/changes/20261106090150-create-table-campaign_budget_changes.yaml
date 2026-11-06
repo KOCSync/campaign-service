@@ -1,0 +1,67 @@
+# Log đổi ngân sách sau khi active (BR-1.4). Người/lúc đổi = created_by/created_at.
+databaseChangeLog:
+  - changeSet:
+      id: 20261106090150-create-table-campaign_budget_changes
+      author: PhamPhucThien
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: campaign_budget_changes
+      changes:
+        - createTable:
+            tableName: campaign_budget_changes
+            columns:
+              - column:
+                  name: id
+                  type: uuid
+                  constraints:
+                    primaryKey: true
+                    primaryKeyName: pk_campaign_budget_changes
+                    nullable: false
+              - column:
+                  name: campaign_id
+                  type: uuid
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_campaign_budget_changes_campaign_id
+                    references: campaigns(id)
+              - column:
+                  name: old_budget
+                  type: numeric(18,2)
+              - column:
+                  name: new_budget
+                  type: numeric(18,2)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: reason
+                  type: text
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: timestamptz
+                  defaultValueComputed: now()
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_by
+                  type: uuid
+                  remarks: identity.users.id, null = system
+              - column:
+                  name: updated_at
+                  type: timestamptz
+                  defaultValueComputed: now()
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_by
+                  type: uuid
+                  remarks: identity.users.id, null = system
+        - createIndex:
+            tableName: campaign_budget_changes
+            indexName: idx_campaign_budget_changes_campaign_id
+            columns:
+              - column:
+                  name: campaign_id

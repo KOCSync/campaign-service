@@ -1,0 +1,196 @@
+package com.coreflows.campaign.api.web.dto;
+
+import com.coreflows.campaign.core.application.port.in.CollaborationUseCase.WorkspaceView;
+import com.coreflows.campaign.core.application.port.in.PageResult;
+import com.coreflows.campaign.core.domain.model.Agreement;
+import com.coreflows.campaign.core.domain.model.AgreementStatus;
+import com.coreflows.campaign.core.domain.model.AuditInfo;
+import com.coreflows.campaign.core.domain.model.Campaign;
+import com.coreflows.campaign.core.domain.model.CampaignChildren.BudgetChange;
+import com.coreflows.campaign.core.domain.model.CampaignChildren.Requirement;
+import com.coreflows.campaign.core.domain.model.CampaignDetails;
+import com.coreflows.campaign.core.domain.model.CampaignStatus;
+import com.coreflows.campaign.core.domain.model.Invitation;
+import com.coreflows.campaign.core.domain.model.InvitationStatus;
+import com.coreflows.campaign.core.domain.model.Message;
+import com.coreflows.campaign.core.domain.model.PaymentModel;
+import com.coreflows.campaign.core.domain.model.Task;
+import com.coreflows.campaign.core.domain.model.TaskStatus;
+import com.coreflows.campaign.core.domain.model.WorkspaceStatus;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.DecimalMax;
+import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Future;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.PositiveOrZero;
+import jakarta.validation.constraints.Size;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.UUID;
+
+/** Request/response của REST API. created_* / updated_* chỉ trả ra, không bao giờ nhận từ request. */
+public final class Dtos {
+
+    private Dtos() {
+    }
+
+    // ------------------------------------------------------------------ request
+
+    public record CampaignRequest(
+            @NotBlank @Size(max = 255) String name,
+            String objective,
+            @PositiveOrZero BigDecimal budget,
+            @Positive Integer requiredKocQty,
+            PaymentModel paymentModel,
+            LocalDate startDate,
+            LocalDate endDate) {
+
+        public CampaignDetails toDetails() {
+            return new CampaignDetails(name, objective, budget, requiredKocQty, paymentModel, startDate, endDate);
+        }
+    }
+
+    public record RequirementRequest(@Size(max = 1000) String mandatoryHashtags,
+                                     @Size(max = 1000) String publicationSchedule,
+                                     String brandGuidelines) {
+    }
+
+    public record ContentFormatsRequest(@NotNull List<@NotBlank @Size(max = 50) String> formats) {
+    }
+
+    public record KpiItem(@NotBlank @Size(max = 100) String kpiName, BigDecimal targetValue) {
+    }
+
+    public record KpisRequest(@NotNull List<@Valid KpiItem> kpis) {
+    }
+
+    public record MilestoneItem(@NotBlank @Size(max = 255) String name, LocalDate dueDate,
+                                @DecimalMin(value = "0", inclusive = false) @DecimalMax("100") BigDecimal weightPercent) {
+    }
+
+    public record MilestonesRequest(@NotNull List<@Valid MilestoneItem> milestones) {
+    }
+
+    public record BudgetChangeRequest(@NotNull @PositiveOrZero BigDecimal newBudget, @NotBlank String reason) {
+    }
+
+    public record InviteRequest(@NotNull UUID kocId, @NotNull @Future Instant responseDeadline) {
+    }
+
+    public record ReviseTermsRequest(@NotBlank @Size(max = 50) String termsVersion) {
+    }
+
+    public record TaskRequest(@NotBlank @Size(max = 255) String title, String description, Instant deadline) {
+    }
+
+    public record MessageRequest(@NotBlank String message) {
+    }
+
+    // ------------------------------------------------------------------ response
+
+    public record Audit(Instant createdAt, UUID createdBy, Instant updatedAt, UUID updatedBy) {
+
+        public static Audit from(AuditInfo a) {
+            return a == null ? null : new Audit(a.createdAt(), a.createdBy(), a.updatedAt(), a.updatedBy());
+        }
+    }
+
+    public record CampaignResponse(UUID id, UUID businessId, String name, String objective, BigDecimal budget,
+                                   Integer requiredKocQty, PaymentModel paymentModel, CampaignStatus status,
+                                   LocalDate startDate, LocalDate endDate, RequirementResponse requirement,
+                                   List<String> contentFormats, List<KpiResponse> kpis,
+                                   List<MilestoneResponse> milestones, Audit audit) {
+
+        public static CampaignResponse from(Campaign c) {
+            CampaignDetails d = c.getDetails();
+            return new CampaignResponse(c.getId(), c.getBusinessId(), d.name(), d.objective(), d.budget(),
+                    d.requiredKocQty(), d.paymentModel(), c.getStatus(), d.startDate(), d.endDate(),
+                    RequirementResponse.from(c.getRequirement()),
+                    c.getContentFormats().stream().map(f -> f.format()).toList(),
+                    c.getKpis().stream().map(k -> new KpiResponse(k.id(), k.kpiName(), k.targetValue())).toList(),
+                    c.getMilestones().stream().map(m -> new MilestoneResponse(m.id(), m.name(), m.dueDate(),
+                            m.weightPercent())).toList(),
+                    Audit.from(c.getAudit()));
+        }
+    }
+
+    public record RequirementResponse(String mandatoryHashtags, String publicationSchedule, String brandGuidelines) {
+
+        static RequirementResponse from(Requirement r) {
+            return r == null ? null
+                    : new RequirementResponse(r.mandatoryHashtags(), r.publicationSchedule(), r.brandGuidelines());
+        }
+    }
+
+    public record KpiResponse(UUID id, String kpiName, BigDecimal targetValue) {
+    }
+
+    public record MilestoneResponse(UUID id, String name, LocalDate dueDate, BigDecimal weightPercent) {
+    }
+
+    public record BudgetChangeResponse(UUID id, BigDecimal oldBudget, BigDecimal newBudget, String reason,
+                                       Instant changedAt, UUID changedBy) {
+
+        public static BudgetChangeResponse from(BudgetChange b) {
+            return new BudgetChangeResponse(b.id(), b.oldBudget(), b.newBudget(), b.reason(),
+                    b.audit() == null ? null : b.audit().createdAt(),
+                    b.audit() == null ? null : b.audit().createdBy());
+        }
+    }
+
+    public record InvitationResponse(UUID id, UUID campaignId, UUID kocId, InvitationStatus status, Instant sentAt,
+                                     Instant responseDeadline, Instant respondedAt, Audit audit) {
+
+        public static InvitationResponse from(Invitation i) {
+            return new InvitationResponse(i.getId(), i.getCampaignId(), i.getKocId(), i.getStatus(), i.getSentAt(),
+                    i.getResponseDeadline(), i.getRespondedAt(), Audit.from(i.getAudit()));
+        }
+    }
+
+    public record AgreementResponse(UUID id, String termsVersion, AgreementStatus status, Instant confirmedAt,
+                                    Audit audit) {
+
+        static AgreementResponse from(Agreement a) {
+            return new AgreementResponse(a.id(), a.termsVersion(), a.status(), a.confirmedAt(), Audit.from(a.audit()));
+        }
+    }
+
+    public record WorkspaceResponse(UUID id, UUID invitationId, UUID campaignId, UUID kocId, WorkspaceStatus status,
+                                    boolean kocOnboarded, List<AgreementResponse> agreements, Audit audit) {
+
+        public static WorkspaceResponse from(WorkspaceView v) {
+            return new WorkspaceResponse(v.workspace().getId(), v.invitation().getId(), v.invitation().getCampaignId(),
+                    v.invitation().getKocId(), v.workspace().getStatus(), v.workspace().isKocOnboarded(),
+                    v.workspace().getAgreements().stream().map(AgreementResponse::from).toList(),
+                    Audit.from(v.workspace().getAudit()));
+        }
+    }
+
+    public record TaskResponse(UUID id, UUID workspaceId, String title, String description, Instant deadline,
+                               TaskStatus status, Audit audit) {
+
+        public static TaskResponse from(Task t) {
+            return new TaskResponse(t.getId(), t.getWorkspaceId(), t.getTitle(), t.getDescription(), t.getDeadline(),
+                    t.getStatus(), Audit.from(t.getAudit()));
+        }
+    }
+
+    public record MessageResponse(UUID id, UUID senderId, String message, Instant sentAt) {
+
+        public static MessageResponse from(Message m) {
+            return new MessageResponse(m.id(), m.senderId(), m.message(), m.sentAt());
+        }
+    }
+
+    public record PageResponse<T>(List<T> items, int page, int size, long totalElements) {
+
+        public static <T> PageResponse<T> from(PageResult<T> result) {
+            return new PageResponse<>(result.items(), result.page(), result.size(), result.totalElements());
+        }
+    }
+}

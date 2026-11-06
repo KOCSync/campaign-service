@@ -1,0 +1,99 @@
+package com.coreflows.campaign.api.web;
+
+import com.coreflows.campaign.api.security.JwtClaims;
+import com.coreflows.campaign.api.web.dto.Dtos.MessageRequest;
+import com.coreflows.campaign.api.web.dto.Dtos.MessageResponse;
+import com.coreflows.campaign.api.web.dto.Dtos.PageResponse;
+import com.coreflows.campaign.api.web.dto.Dtos.ReviseTermsRequest;
+import com.coreflows.campaign.api.web.dto.Dtos.TaskRequest;
+import com.coreflows.campaign.api.web.dto.Dtos.TaskResponse;
+import com.coreflows.campaign.api.web.dto.Dtos.WorkspaceResponse;
+import com.coreflows.campaign.core.application.port.in.CollaborationUseCase;
+import com.coreflows.campaign.core.application.port.in.CollaborationUseCase.TaskAction;
+import com.coreflows.campaign.core.application.port.in.PageQuery;
+import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
+import java.util.Locale;
+import java.util.UUID;
+
+/** Workspace Business ↔ KOC: điều khoản (BR-10.x), task (BR-5.3), tin nhắn (BR-3.4). */
+@RestController
+@RequestMapping("/api/v1")
+public class WorkspaceController {
+
+    private final CollaborationUseCase collaboration;
+
+    public WorkspaceController(CollaborationUseCase collaboration) {
+        this.collaboration = collaboration;
+    }
+
+    @GetMapping("/workspaces/{id}")
+    public WorkspaceResponse get(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
+        return WorkspaceResponse.from(collaboration.get(JwtClaims.toActor(jwt), id));
+    }
+
+    /** KOC đồng ý điều khoản → chính thức tham gia campaign. */
+    @PostMapping("/workspaces/{id}/agreement/confirm")
+    @PreAuthorize("hasRole('KOC')")
+    public WorkspaceResponse confirmAgreement(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
+        return WorkspaceResponse.from(collaboration.confirmAgreement(JwtClaims.toActor(jwt), id));
+    }
+
+    /** Business đổi điều khoản → bản cũ superseded, KOC phải xác nhận lại. */
+    @PostMapping("/workspaces/{id}/agreements")
+    @PreAuthorize("hasRole('BUSINESS')")
+    public WorkspaceResponse reviseTerms(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id,
+                                         @Valid @RequestBody ReviseTermsRequest request) {
+        return WorkspaceResponse.from(collaboration.reviseTerms(JwtClaims.toActor(jwt), id, request.termsVersion()));
+    }
+
+    @PostMapping("/workspaces/{id}/tasks")
+    @PreAuthorize("hasRole('BUSINESS')")
+    @ResponseStatus(HttpStatus.CREATED)
+    public TaskResponse createTask(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id,
+                                   @Valid @RequestBody TaskRequest request) {
+        return TaskResponse.from(collaboration.createTask(JwtClaims.toActor(jwt), id, request.title(),
+                request.description(), request.deadline()));
+    }
+
+    @GetMapping("/workspaces/{id}/tasks")
+    public List<TaskResponse> listTasks(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
+        return collaboration.listTasks(JwtClaims.toActor(jwt), id).stream().map(TaskResponse::from).toList();
+    }
+
+    /** KOC: start, submit. Business: request-revision, complete. */
+    @PostMapping("/tasks/{id}/{action}")
+    public TaskResponse changeTaskStatus(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id,
+                                         @PathVariable String action) {
+        TaskAction taskAction = TaskAction.valueOf(action.replace('-', '_').toUpperCase(Locale.ROOT));
+        return TaskResponse.from(collaboration.changeTaskStatus(JwtClaims.toActor(jwt), id, taskAction));
+    }
+
+    @PostMapping("/workspaces/{id}/messages")
+    @ResponseStatus(HttpStatus.CREATED)
+    public MessageResponse sendMessage(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id,
+                                       @Valid @RequestBody MessageRequest request) {
+        return MessageResponse.from(collaboration.sendMessage(JwtClaims.toActor(jwt), id, request.message()));
+    }
+
+    @GetMapping("/workspaces/{id}/messages")
+    public PageResponse<MessageResponse> listMessages(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id,
+                                                      @RequestParam(defaultValue = "0") int page,
+                                                      @RequestParam(defaultValue = "50") int size) {
+        return PageResponse.from(collaboration.listMessages(JwtClaims.toActor(jwt), id, new PageQuery(page, size))
+                .map(MessageResponse::from));
+    }
+}
