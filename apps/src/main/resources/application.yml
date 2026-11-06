@@ -24,7 +24,7 @@ spring:
   # Sửa schema: sửa bên database-migration trước, rồi copy sang đây (changeset có precondition nên chạy trùng vẫn an toàn).
   liquibase:
     enabled: ${LIQUIBASE_ENABLED:false}
-    change-log: classpath:db/changelog/db.changelog-master.yaml
+    change-log: classpath:db/changelog/db.changelog-master.xml
   security:
     oauth2:
       resourceserver:

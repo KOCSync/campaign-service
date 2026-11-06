@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+            https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <changeSet id="20261106090240-create-table-message_logs" author="PhamPhucThien">
+        <comment>Tin nhắn workspace — lưu vĩnh viễn, không xoá (BR-3.4).</comment>
+        <preConditions onFail="MARK_RAN">
+            <not><tableExists tableName="message_logs"/></not>
+        </preConditions>
+
+        <sql><![CDATA[
+            CREATE TABLE message_logs (
+                id           uuid        NOT NULL,
+                workspace_id uuid        NOT NULL,
+                sender_id    uuid        NOT NULL,
+                message      text        NOT NULL,
+                sent_at      timestamptz NOT NULL DEFAULT now(),
+                created_at  timestamptz NOT NULL DEFAULT now(),
+                created_by  uuid,
+                updated_at  timestamptz NOT NULL DEFAULT now(),
+                updated_by  uuid,
+                CONSTRAINT pk_message_logs PRIMARY KEY (id),
+                CONSTRAINT fk_message_logs_workspace_id FOREIGN KEY (workspace_id) REFERENCES collaboration_workspaces (id)
+            );
+            CREATE INDEX idx_message_logs_workspace_id_sent_at ON message_logs (workspace_id, sent_at);
+            COMMENT ON COLUMN message_logs.sender_id IS 'identity.users.id (không FK)';
+        ]]></sql>
+
+        <rollback>
+            <sql>DROP TABLE message_logs;</sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

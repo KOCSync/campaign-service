@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+            https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <changeSet id="20261106090150-create-table-campaign_budget_changes" author="PhamPhucThien">
+        <comment>Log đổi ngân sách sau khi active (BR-1.4). Người/lúc đổi = created_by/created_at.</comment>
+        <preConditions onFail="MARK_RAN">
+            <not><tableExists tableName="campaign_budget_changes"/></not>
+        </preConditions>
+
+        <sql><![CDATA[
+            CREATE TABLE campaign_budget_changes (
+                id          uuid NOT NULL,
+                campaign_id uuid NOT NULL,
+                old_budget numeric(18,2),
+                new_budget numeric(18,2) NOT NULL,
+                reason     text NOT NULL,
+                created_at  timestamptz NOT NULL DEFAULT now(),
+                created_by  uuid,
+                updated_at  timestamptz NOT NULL DEFAULT now(),
+                updated_by  uuid,
+                CONSTRAINT pk_campaign_budget_changes PRIMARY KEY (id),
+                CONSTRAINT fk_campaign_budget_changes_campaign_id FOREIGN KEY (campaign_id) REFERENCES campaigns (id)
+            );
+            CREATE INDEX idx_campaign_budget_changes_campaign_id ON campaign_budget_changes (campaign_id);
+        ]]></sql>
+
+        <rollback>
+            <sql>DROP TABLE campaign_budget_changes;</sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>
