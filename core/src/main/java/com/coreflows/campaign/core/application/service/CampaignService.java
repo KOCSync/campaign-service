@@ -7,7 +7,9 @@ import com.coreflows.campaign.core.application.port.in.PageResult;
 import com.coreflows.campaign.core.application.port.out.Repositories.CampaignRepositoryPort;
 import com.coreflows.campaign.core.application.port.out.Repositories.InvitationRepositoryPort;
 import com.coreflows.campaign.core.application.port.out.Repositories.WorkspaceRepositoryPort;
+import com.coreflows.campaign.core.application.port.out.OnboardingPorts.BusinessReviewPort;
 import com.coreflows.campaign.core.application.port.out.TransactionPort;
+import com.coreflows.campaign.core.domain.exception.DomainRuleViolationException;
 import com.coreflows.campaign.core.domain.exception.NotFoundException;
 import com.coreflows.campaign.core.domain.exception.OperationNotPermittedException;
 import com.coreflows.campaign.core.domain.model.Campaign;
@@ -26,6 +28,8 @@ import java.util.function.Consumer;
 
 public class CampaignService implements CampaignUseCase {
 
+    private final BusinessReviewPort businessReview;
+
     private final CampaignRepositoryPort campaigns;
     private final InvitationRepositoryPort invitations;
     private final WorkspaceRepositoryPort workspaces;
@@ -33,6 +37,13 @@ public class CampaignService implements CampaignUseCase {
 
     public CampaignService(CampaignRepositoryPort campaigns, InvitationRepositoryPort invitations,
                            WorkspaceRepositoryPort workspaces, TransactionPort tx) {
+        this(campaigns, invitations, workspaces, tx, BusinessReviewPort.ALLOW_ALL);
+    }
+
+    public CampaignService(CampaignRepositoryPort campaigns, InvitationRepositoryPort invitations,
+                           WorkspaceRepositoryPort workspaces, TransactionPort tx,
+                           BusinessReviewPort businessReview) {
+        this.businessReview = businessReview;
         this.campaigns = campaigns;
         this.invitations = invitations;
         this.workspaces = workspaces;
@@ -42,6 +53,11 @@ public class CampaignService implements CampaignUseCase {
     @Override
     public Campaign create(Actor actor, CampaignDetails details) {
         Access.requireBusiness(actor);
+        // FC5 Business Review: hồ sơ công ty chưa được Admin duyệt thì chưa tạo được campaign
+        if (!businessReview.isApproved(actor.businessProfileId())) {
+            throw new DomainRuleViolationException(
+                    "Business profile is not approved yet — campaigns can be created after admin approval");
+        }
         return campaigns.save(Campaign.draft(actor.businessProfileId(), details));
     }
 

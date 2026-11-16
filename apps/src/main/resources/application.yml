@@ -35,6 +35,14 @@ spring:
           issuer-uri: ${JWT_ISSUER:identity-service}
 
 campaign:
+  # Điều kiện onboarding ở service khác. base-url TRỐNG = bỏ qua kiểm tra (service chưa deploy).
+  # k8s: http://<service>.dev-<service>.svc.cluster.local/<context path>; secret = internal secret chung.
+  business:
+    base-url: ${BUSINESS_SERVICE_URL:}
+    internal-secret: ${BUSINESS_INTERNAL_SECRET:}
+  koc:
+    base-url: ${KOC_SERVICE_URL:}
+    internal-secret: ${KOC_INTERNAL_SECRET:}
   jobs:
     enabled: ${CAMPAIGN_JOBS_ENABLED:true}
     interval: ${CAMPAIGN_JOBS_INTERVAL:PT1M}

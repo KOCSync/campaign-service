@@ -7,6 +7,7 @@ import com.coreflows.campaign.core.application.port.in.RecruitmentUseCase;
 import com.coreflows.campaign.core.application.port.out.Repositories.CampaignRepositoryPort;
 import com.coreflows.campaign.core.application.port.out.Repositories.InvitationRepositoryPort;
 import com.coreflows.campaign.core.application.port.out.Repositories.WorkspaceRepositoryPort;
+import com.coreflows.campaign.core.application.port.out.OnboardingPorts.KocEligibilityPort;
 import com.coreflows.campaign.core.application.port.out.TransactionPort;
 import com.coreflows.campaign.core.domain.exception.ConflictException;
 import com.coreflows.campaign.core.domain.exception.DomainRuleViolationException;
@@ -25,6 +26,8 @@ import java.util.UUID;
 
 public class RecruitmentService implements RecruitmentUseCase {
 
+    private final KocEligibilityPort kocEligibility;
+
     private final CampaignRepositoryPort campaigns;
     private final InvitationRepositoryPort invitations;
     private final WorkspaceRepositoryPort workspaces;
@@ -33,6 +36,13 @@ public class RecruitmentService implements RecruitmentUseCase {
 
     public RecruitmentService(CampaignRepositoryPort campaigns, InvitationRepositoryPort invitations,
                               WorkspaceRepositoryPort workspaces, TransactionPort tx, Clock clock) {
+        this(campaigns, invitations, workspaces, tx, clock, KocEligibilityPort.ALLOW_ALL);
+    }
+
+    public RecruitmentService(CampaignRepositoryPort campaigns, InvitationRepositoryPort invitations,
+                              WorkspaceRepositoryPort workspaces, TransactionPort tx, Clock clock,
+                              KocEligibilityPort kocEligibility) {
+        this.kocEligibility = kocEligibility;
         this.campaigns = campaigns;
         this.invitations = invitations;
         this.workspaces = workspaces;
@@ -42,6 +52,13 @@ public class RecruitmentService implements RecruitmentUseCase {
 
     @Override
     public Invitation invite(Actor actor, UUID campaignId, UUID kocId, Instant responseDeadline) {
+        // BR-0.1: chỉ mời KOC có hồ sơ đầy đủ + ít nhất 1 tài khoản MXH đã xác minh.
+        // Gọi koc-service TRƯỚC transaction để không giữ khoá dòng campaign trong lúc chờ mạng.
+        Access.requireBusiness(actor);
+        if (!kocEligibility.isEligible(kocId)) {
+            throw new DomainRuleViolationException(
+                    "KOC is not eligible for invitations (profile incomplete or no verified social account)");
+        }
         return tx.inTransaction(() -> {
             Campaign campaign = campaigns.findByIdForUpdate(campaignId)
                     .orElseThrow(() -> new NotFoundException("Campaign", campaignId));

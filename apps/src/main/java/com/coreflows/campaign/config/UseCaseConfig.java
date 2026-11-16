@@ -5,6 +5,8 @@ import com.coreflows.campaign.core.application.port.out.Repositories.InvitationR
 import com.coreflows.campaign.core.application.port.out.Repositories.MessageRepositoryPort;
 import com.coreflows.campaign.core.application.port.out.Repositories.TaskRepositoryPort;
 import com.coreflows.campaign.core.application.port.out.Repositories.WorkspaceRepositoryPort;
+import com.coreflows.campaign.core.application.port.out.OnboardingPorts.BusinessReviewPort;
+import com.coreflows.campaign.core.application.port.out.OnboardingPorts.KocEligibilityPort;
 import com.coreflows.campaign.core.application.port.out.TransactionPort;
 import com.coreflows.campaign.core.application.service.CampaignService;
 import com.coreflows.campaign.core.application.service.CollaborationService;
@@ -27,14 +29,16 @@ public class UseCaseConfig {
 
     @Bean
     CampaignService campaignService(CampaignRepositoryPort campaigns, InvitationRepositoryPort invitations,
-                                    WorkspaceRepositoryPort workspaces, TransactionPort tx) {
-        return new CampaignService(campaigns, invitations, workspaces, tx);
+                                    WorkspaceRepositoryPort workspaces, TransactionPort tx,
+                                    BusinessReviewPort businessReview) {
+        return new CampaignService(campaigns, invitations, workspaces, tx, businessReview);
     }
 
     @Bean
     RecruitmentService recruitmentService(CampaignRepositoryPort campaigns, InvitationRepositoryPort invitations,
-                                          WorkspaceRepositoryPort workspaces, TransactionPort tx, Clock clock) {
-        return new RecruitmentService(campaigns, invitations, workspaces, tx, clock);
+                                          WorkspaceRepositoryPort workspaces, TransactionPort tx, Clock clock,
+                                          KocEligibilityPort kocEligibility) {
+        return new RecruitmentService(campaigns, invitations, workspaces, tx, clock, kocEligibility);
     }
 
     @Bean
