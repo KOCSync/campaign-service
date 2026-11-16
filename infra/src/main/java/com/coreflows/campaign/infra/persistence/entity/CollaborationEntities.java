@@ -18,7 +18,7 @@ public final class CollaborationEntities {
     private CollaborationEntities() {
     }
 
-    @Entity
+    @Entity(name = "InvitationJpaEntity")
     @Table(name = "invitations")
     @Getter
     @Setter
@@ -53,7 +53,7 @@ public final class CollaborationEntities {
         }
     }
 
-    @Entity
+    @Entity(name = "WorkspaceJpaEntity")
     @Table(name = "collaboration_workspaces")
     @Getter
     @Setter
@@ -75,7 +75,7 @@ public final class CollaborationEntities {
         }
     }
 
-    @Entity
+    @Entity(name = "AgreementJpaEntity")
     @Table(name = "collaboration_agreements")
     @Getter
     @Setter
@@ -104,7 +104,7 @@ public final class CollaborationEntities {
         }
     }
 
-    @Entity
+    @Entity(name = "TaskJpaEntity")
     @Table(name = "tasks")
     @Getter
     @Setter
@@ -134,7 +134,7 @@ public final class CollaborationEntities {
     }
 
     /** Bất biến (BR-3.4) — không có setter, chỉ insert. */
-    @Entity
+    @Entity(name = "MessageJpaEntity")
     @Table(name = "message_logs")
     @Getter
     @NoArgsConstructor(access = AccessLevel.PROTECTED)

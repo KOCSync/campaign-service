@@ -6,26 +6,24 @@
             https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
 
     <changeSet id="20261106090210-create-table-collaboration_workspaces" author="PhamPhucThien">
-        <comment>Workspace tự sinh khi KOC accept (BR-2.4, FR-08).</comment>
         <preConditions onFail="MARK_RAN">
             <not><tableExists tableName="collaboration_workspaces"/></not>
         </preConditions>
+        <comment>Workspace tự sinh khi KOC accept (BR-2.4, FR-08).</comment>
 
-        <sql><![CDATA[
+        <sql>
             CREATE TABLE collaboration_workspaces (
-                id            uuid        NOT NULL,
-                invitation_id uuid        NOT NULL,
-                status        varchar(20) NOT NULL DEFAULT 'active',
-                created_at  timestamptz NOT NULL DEFAULT now(),
-                created_by  uuid,
-                updated_at  timestamptz NOT NULL DEFAULT now(),
-                updated_by  uuid,
-                CONSTRAINT pk_collaboration_workspaces PRIMARY KEY (id),
-                CONSTRAINT uk_collaboration_workspaces_invitation_id UNIQUE (invitation_id),
-                CONSTRAINT fk_collaboration_workspaces_invitation_id FOREIGN KEY (invitation_id) REFERENCES invitations (id),
-                CONSTRAINT ck_collaboration_workspaces_status CHECK (status IN ('active', 'closed', 'cancelled'))
+                id            uuid,
+                invitation_id uuid,
+                status        varchar(255),
+                created_at    timestamptz,
+                created_by    uuid,
+                updated_at    timestamptz,
+                updated_by    uuid
             );
-        ]]></sql>
+            CREATE INDEX idx_collaboration_workspaces_id ON collaboration_workspaces (id);
+            CREATE INDEX idx_collaboration_workspaces_invitation_id ON collaboration_workspaces (invitation_id);
+        </sql>
 
         <rollback>
             <sql>DROP TABLE collaboration_workspaces;</sql>

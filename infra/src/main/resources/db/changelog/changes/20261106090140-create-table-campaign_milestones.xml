@@ -6,28 +6,26 @@
             https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
 
     <changeSet id="20261106090140-create-table-campaign_milestones" author="PhamPhucThien">
-        <comment>Mốc thanh toán (BR-7.1) — payment-service tham chiếu milestone_id.</comment>
         <preConditions onFail="MARK_RAN">
             <not><tableExists tableName="campaign_milestones"/></not>
         </preConditions>
+        <comment>Mốc thanh toán (BR-7.1) — payment-service tham chiếu milestone_id.</comment>
 
-        <sql><![CDATA[
+        <sql>
             CREATE TABLE campaign_milestones (
-                id          uuid NOT NULL,
-                campaign_id uuid NOT NULL,
-                name           varchar(255) NOT NULL,
+                id             uuid,
+                campaign_id    uuid,
+                name           varchar(255),
                 due_date       date,
-                weight_percent numeric(5,2),
-                created_at  timestamptz NOT NULL DEFAULT now(),
-                created_by  uuid,
-                updated_at  timestamptz NOT NULL DEFAULT now(),
-                updated_by  uuid,
-                CONSTRAINT pk_campaign_milestones PRIMARY KEY (id),
-                CONSTRAINT fk_campaign_milestones_campaign_id FOREIGN KEY (campaign_id) REFERENCES campaigns (id),
-                CONSTRAINT ck_campaign_milestones_weight_percent CHECK (weight_percent IS NULL OR (weight_percent > 0 AND weight_percent <= 100))
+                weight_percent numeric(38,2),
+                created_at     timestamptz,
+                created_by     uuid,
+                updated_at     timestamptz,
+                updated_by     uuid
             );
+            CREATE INDEX idx_campaign_milestones_id ON campaign_milestones (id);
             CREATE INDEX idx_campaign_milestones_campaign_id ON campaign_milestones (campaign_id);
-        ]]></sql>
+        </sql>
 
         <rollback>
             <sql>DROP TABLE campaign_milestones;</sql>

@@ -6,35 +6,29 @@
             https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
 
     <changeSet id="20261106090200-create-table-invitations" author="PhamPhucThien">
-        <comment>Lời mời KOC (BR-2.2 → 2.5). Hết hạn: status = expired.</comment>
         <preConditions onFail="MARK_RAN">
             <not><tableExists tableName="invitations"/></not>
         </preConditions>
+        <comment>Lời mời KOC (BR-2.2 → 2.5). Hết hạn: status = expired.</comment>
 
-        <sql><![CDATA[
+        <sql>
             CREATE TABLE invitations (
-                id                uuid        NOT NULL,
-                campaign_id       uuid        NOT NULL,
-                koc_id            uuid        NOT NULL,
-                status            varchar(20) NOT NULL DEFAULT 'pending',
-                sent_at           timestamptz NOT NULL DEFAULT now(),
-                response_deadline timestamptz NOT NULL,
+                id                uuid,
+                campaign_id       uuid,
+                koc_id            uuid,
+                status            varchar(255),
+                sent_at           timestamptz,
+                response_deadline timestamptz,
                 responded_at      timestamptz,
-                created_at  timestamptz NOT NULL DEFAULT now(),
-                created_by  uuid,
-                updated_at  timestamptz NOT NULL DEFAULT now(),
-                updated_by  uuid,
-                CONSTRAINT pk_invitations PRIMARY KEY (id),
-                CONSTRAINT fk_invitations_campaign_id FOREIGN KEY (campaign_id) REFERENCES campaigns (id),
-                CONSTRAINT ck_invitations_status CHECK (status IN ('pending', 'accepted', 'declined', 'expired'))
+                created_at        timestamptz,
+                created_by        uuid,
+                updated_at        timestamptz,
+                updated_by        uuid
             );
+            CREATE INDEX idx_invitations_id ON invitations (id);
             CREATE INDEX idx_invitations_campaign_id_status ON invitations (campaign_id, status);
             CREATE INDEX idx_invitations_koc_id_status ON invitations (koc_id, status);
-            -- 1 KOC chỉ có tối đa 1 lời mời còn hiệu lực trong 1 campaign
-            CREATE UNIQUE INDEX uk_invitations_open_campaign_koc ON invitations (campaign_id, koc_id)
-                WHERE status IN ('pending', 'accepted');
-            COMMENT ON COLUMN invitations.koc_id IS 'koc-service.koc_profiles.id (không FK)';
-        ]]></sql>
+        </sql>
 
         <rollback>
             <sql>DROP TABLE invitations;</sql>

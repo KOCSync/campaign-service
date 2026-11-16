@@ -6,30 +6,26 @@
             https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
 
     <changeSet id="20261106090220-create-table-collaboration_agreements" author="PhamPhucThien">
-        <comment>Điều khoản hợp tác — KOC chính thức tham gia khi có bản confirmed (BR-10.1/10.2).</comment>
         <preConditions onFail="MARK_RAN">
             <not><tableExists tableName="collaboration_agreements"/></not>
         </preConditions>
+        <comment>Điều khoản hợp tác — KOC chính thức tham gia khi có bản confirmed (BR-10.1/10.2).</comment>
 
-        <sql><![CDATA[
+        <sql>
             CREATE TABLE collaboration_agreements (
-                id            uuid        NOT NULL,
-                workspace_id  uuid        NOT NULL,
-                terms_version varchar(50) NOT NULL,
-                status        varchar(20) NOT NULL DEFAULT 'pending',
+                id            uuid,
+                workspace_id  uuid,
+                terms_version varchar(255),
+                status        varchar(255),
                 confirmed_at  timestamptz,
-                created_at  timestamptz NOT NULL DEFAULT now(),
-                created_by  uuid,
-                updated_at  timestamptz NOT NULL DEFAULT now(),
-                updated_by  uuid,
-                CONSTRAINT pk_collaboration_agreements PRIMARY KEY (id),
-                CONSTRAINT fk_collaboration_agreements_workspace_id FOREIGN KEY (workspace_id) REFERENCES collaboration_workspaces (id),
-                CONSTRAINT ck_collaboration_agreements_status CHECK (status IN ('pending', 'confirmed', 'superseded'))
+                created_at    timestamptz,
+                created_by    uuid,
+                updated_at    timestamptz,
+                updated_by    uuid
             );
-            -- tại 1 thời điểm chỉ có 1 bản điều khoản còn hiệu lực (BR-10.2)
-            CREATE UNIQUE INDEX uk_collaboration_agreements_current ON collaboration_agreements (workspace_id)
-                WHERE status IN ('pending', 'confirmed');
-        ]]></sql>
+            CREATE INDEX idx_collaboration_agreements_id ON collaboration_agreements (id);
+            CREATE INDEX idx_collaboration_agreements_workspace_id ON collaboration_agreements (workspace_id);
+        </sql>
 
         <rollback>
             <sql>DROP TABLE collaboration_agreements;</sql>
