@@ -16,7 +16,7 @@
                 id           uuid,
                 workspace_id uuid,
                 sender_id    uuid,
-                message      varchar(255),
+                message      text,
                 sent_at      timestamptz,
                 created_at   timestamptz,
                 created_by   uuid,

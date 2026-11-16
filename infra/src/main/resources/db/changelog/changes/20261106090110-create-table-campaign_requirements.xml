@@ -17,7 +17,7 @@
                 campaign_id          uuid,
                 mandatory_hashtags   varchar(255),
                 publication_schedule varchar(255),
-                brand_guidelines     varchar(255),
+                brand_guidelines     text,
                 created_at           timestamptz,
                 created_by           uuid,
                 updated_at           timestamptz,

@@ -17,7 +17,7 @@
                 business_id      uuid,
                 payment_model    varchar(255),
                 name             varchar(255),
-                objective        varchar(255),
+                objective        text,
                 budget           numeric(38,2),
                 required_koc_qty integer,
                 status           varchar(255),

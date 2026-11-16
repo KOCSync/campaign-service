@@ -16,7 +16,7 @@
                 id           uuid,
                 workspace_id uuid,
                 title        varchar(255),
-                description  varchar(255),
+                description  text,
                 deadline     timestamptz,
                 status       varchar(255),
                 created_at   timestamptz,

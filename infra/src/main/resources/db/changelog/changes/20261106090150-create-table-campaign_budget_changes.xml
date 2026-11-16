@@ -17,7 +17,7 @@
                 campaign_id uuid,
                 old_budget  numeric(38,2),
                 new_budget  numeric(38,2),
-                reason      varchar(255),
+                reason      text,
                 created_at  timestamptz,
                 created_by  uuid,
                 updated_at  timestamptz,
