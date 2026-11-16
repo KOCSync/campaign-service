@@ -6,6 +6,9 @@ dependencies {
     implementation 'org.liquibase:liquibase-core'
     // SecurityContext → created_by/updated_by
     implementation 'org.springframework.security:spring-security-core'
+    // RestClient gọi business-service / koc-service (điều kiện onboarding)
+    implementation 'org.springframework:spring-web'
+    implementation 'com.fasterxml.jackson.core:jackson-databind'
     runtimeOnly 'org.postgresql:postgresql'
 
     compileOnly 'org.projectlombok:lombok'
