@@ -11,20 +11,19 @@
             <not><tableExists tableName="campaign_content_formats"/></not>
         </preConditions>
 
-        <sql><![CDATA[
+        <sql>
             CREATE TABLE campaign_content_formats (
-                id          uuid NOT NULL,
-                campaign_id uuid NOT NULL,
-                format varchar(50) NOT NULL,
-                created_at  timestamptz NOT NULL DEFAULT now(),
+                id          uuid         NOT NULL,
+                campaign_id uuid         NOT NULL,
+                format      varchar(255) NOT NULL,
+                created_at  timestamptz  NOT NULL,
                 created_by  uuid,
-                updated_at  timestamptz NOT NULL DEFAULT now(),
-                updated_by  uuid,
-                CONSTRAINT pk_campaign_content_formats PRIMARY KEY (id),
-                CONSTRAINT fk_campaign_content_formats_campaign_id FOREIGN KEY (campaign_id) REFERENCES campaigns (id),
-                CONSTRAINT uk_campaign_content_formats_campaign_format UNIQUE (campaign_id, format)
+                updated_at  timestamptz  NOT NULL,
+                updated_by  uuid
             );
-        ]]></sql>
+            CREATE INDEX idx_campaign_content_formats_id ON campaign_content_formats (id);
+            CREATE INDEX idx_campaign_content_formats_campaign_id ON campaign_content_formats (campaign_id);
+        </sql>
 
         <rollback>
             <sql>DROP TABLE campaign_content_formats;</sql>

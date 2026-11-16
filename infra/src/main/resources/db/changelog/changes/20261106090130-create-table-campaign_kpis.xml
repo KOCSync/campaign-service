@@ -11,21 +11,20 @@
             <not><tableExists tableName="campaign_kpis"/></not>
         </preConditions>
 
-        <sql><![CDATA[
+        <sql>
             CREATE TABLE campaign_kpis (
-                id          uuid NOT NULL,
-                campaign_id uuid NOT NULL,
-                kpi_name     varchar(100) NOT NULL,
-                target_value numeric(18,4),
-                created_at  timestamptz NOT NULL DEFAULT now(),
-                created_by  uuid,
-                updated_at  timestamptz NOT NULL DEFAULT now(),
-                updated_by  uuid,
-                CONSTRAINT pk_campaign_kpis PRIMARY KEY (id),
-                CONSTRAINT fk_campaign_kpis_campaign_id FOREIGN KEY (campaign_id) REFERENCES campaigns (id)
+                id           uuid          NOT NULL,
+                campaign_id  uuid          NOT NULL,
+                kpi_name     varchar(255)  NOT NULL,
+                target_value numeric(38,2),
+                created_at   timestamptz   NOT NULL,
+                created_by   uuid,
+                updated_at   timestamptz   NOT NULL,
+                updated_by   uuid
             );
+            CREATE INDEX idx_campaign_kpis_id ON campaign_kpis (id);
             CREATE INDEX idx_campaign_kpis_campaign_id ON campaign_kpis (campaign_id);
-        ]]></sql>
+        </sql>
 
         <rollback>
             <sql>DROP TABLE campaign_kpis;</sql>

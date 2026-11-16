@@ -11,22 +11,21 @@
             <not><tableExists tableName="campaign_requirements"/></not>
         </preConditions>
 
-        <sql><![CDATA[
+        <sql>
             CREATE TABLE campaign_requirements (
-                id          uuid NOT NULL,
-                campaign_id uuid NOT NULL,
-                mandatory_hashtags   varchar(1000),
-                publication_schedule varchar(1000),
-                brand_guidelines     text,
-                created_at  timestamptz NOT NULL DEFAULT now(),
-                created_by  uuid,
-                updated_at  timestamptz NOT NULL DEFAULT now(),
-                updated_by  uuid,
-                CONSTRAINT pk_campaign_requirements PRIMARY KEY (id),
-                CONSTRAINT fk_campaign_requirements_campaign_id FOREIGN KEY (campaign_id) REFERENCES campaigns (id),
-                CONSTRAINT uk_campaign_requirements_campaign_id UNIQUE (campaign_id)
+                id                   uuid         NOT NULL,
+                campaign_id          uuid         NOT NULL,
+                mandatory_hashtags   varchar(255),
+                publication_schedule varchar(255),
+                brand_guidelines     varchar(255),
+                created_at           timestamptz  NOT NULL,
+                created_by           uuid,
+                updated_at           timestamptz  NOT NULL,
+                updated_by           uuid
             );
-        ]]></sql>
+            CREATE INDEX idx_campaign_requirements_id ON campaign_requirements (id);
+            CREATE INDEX idx_campaign_requirements_campaign_id ON campaign_requirements (campaign_id);
+        </sql>
 
         <rollback>
             <sql>DROP TABLE campaign_requirements;</sql>

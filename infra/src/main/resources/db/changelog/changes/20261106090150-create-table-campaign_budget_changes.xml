@@ -11,22 +11,21 @@
             <not><tableExists tableName="campaign_budget_changes"/></not>
         </preConditions>
 
-        <sql><![CDATA[
+        <sql>
             CREATE TABLE campaign_budget_changes (
-                id          uuid NOT NULL,
-                campaign_id uuid NOT NULL,
-                old_budget numeric(18,2),
-                new_budget numeric(18,2) NOT NULL,
-                reason     text NOT NULL,
-                created_at  timestamptz NOT NULL DEFAULT now(),
+                id          uuid          NOT NULL,
+                campaign_id uuid          NOT NULL,
+                old_budget  numeric(38,2),
+                new_budget  numeric(38,2) NOT NULL,
+                reason      varchar(255)  NOT NULL,
+                created_at  timestamptz   NOT NULL,
                 created_by  uuid,
-                updated_at  timestamptz NOT NULL DEFAULT now(),
-                updated_by  uuid,
-                CONSTRAINT pk_campaign_budget_changes PRIMARY KEY (id),
-                CONSTRAINT fk_campaign_budget_changes_campaign_id FOREIGN KEY (campaign_id) REFERENCES campaigns (id)
+                updated_at  timestamptz   NOT NULL,
+                updated_by  uuid
             );
+            CREATE INDEX idx_campaign_budget_changes_id ON campaign_budget_changes (id);
             CREATE INDEX idx_campaign_budget_changes_campaign_id ON campaign_budget_changes (campaign_id);
-        ]]></sql>
+        </sql>
 
         <rollback>
             <sql>DROP TABLE campaign_budget_changes;</sql>
