@@ -6,10 +6,10 @@
             https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
 
     <changeSet id="20261106090140-create-table-campaign_milestones" author="PhamPhucThien">
-        <comment>Mốc thanh toán (BR-7.1) — payment-service tham chiếu milestone_id.</comment>
         <preConditions onFail="MARK_RAN">
             <not><tableExists tableName="campaign_milestones"/></not>
         </preConditions>
+        <comment>Mốc thanh toán (BR-7.1) — payment-service tham chiếu milestone_id.</comment>
 
         <sql>
             CREATE TABLE campaign_milestones (

@@ -6,10 +6,10 @@
             https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
 
     <changeSet id="20261106090210-create-table-collaboration_workspaces" author="PhamPhucThien">
-        <comment>Workspace tự sinh khi KOC accept (BR-2.4, FR-08).</comment>
         <preConditions onFail="MARK_RAN">
             <not><tableExists tableName="collaboration_workspaces"/></not>
         </preConditions>
+        <comment>Workspace tự sinh khi KOC accept (BR-2.4, FR-08).</comment>
 
         <sql>
             CREATE TABLE collaboration_workspaces (

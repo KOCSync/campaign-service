@@ -6,10 +6,10 @@
             https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
 
     <changeSet id="20261106090120-create-table-campaign_content_formats" author="PhamPhucThien">
-        <comment>Định dạng nội dung được duyệt — cần >= 1 để sang ready_to_recruit (BR-1.3).</comment>
         <preConditions onFail="MARK_RAN">
             <not><tableExists tableName="campaign_content_formats"/></not>
         </preConditions>
+        <comment>Định dạng nội dung được duyệt — cần >= 1 để sang ready_to_recruit (BR-1.3).</comment>
 
         <sql>
             CREATE TABLE campaign_content_formats (

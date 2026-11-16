@@ -6,10 +6,10 @@
             https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
 
     <changeSet id="20261106090240-create-table-message_logs" author="PhamPhucThien">
-        <comment>Tin nhắn workspace — lưu vĩnh viễn, không xoá (BR-3.4).</comment>
         <preConditions onFail="MARK_RAN">
             <not><tableExists tableName="message_logs"/></not>
         </preConditions>
+        <comment>Tin nhắn workspace — lưu vĩnh viễn, không xoá (BR-3.4).</comment>
 
         <sql>
             CREATE TABLE message_logs (

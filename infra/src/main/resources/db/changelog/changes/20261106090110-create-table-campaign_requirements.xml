@@ -6,10 +6,10 @@
             https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
 
     <changeSet id="20261106090110-create-table-campaign_requirements" author="PhamPhucThien">
-        <comment>Yêu cầu nội dung — 1-1 với campaigns (BR-4.2).</comment>
         <preConditions onFail="MARK_RAN">
             <not><tableExists tableName="campaign_requirements"/></not>
         </preConditions>
+        <comment>Yêu cầu nội dung — 1-1 với campaigns (BR-4.2).</comment>
 
         <sql>
             CREATE TABLE campaign_requirements (

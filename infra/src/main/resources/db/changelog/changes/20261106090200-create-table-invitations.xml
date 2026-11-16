@@ -6,10 +6,10 @@
             https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
 
     <changeSet id="20261106090200-create-table-invitations" author="PhamPhucThien">
-        <comment>Lời mời KOC (BR-2.2 → 2.5). Hết hạn: status = expired.</comment>
         <preConditions onFail="MARK_RAN">
             <not><tableExists tableName="invitations"/></not>
         </preConditions>
+        <comment>Lời mời KOC (BR-2.2 → 2.5). Hết hạn: status = expired.</comment>
 
         <sql>
             CREATE TABLE invitations (

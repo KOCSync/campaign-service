@@ -6,10 +6,10 @@
             https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
 
     <changeSet id="20261106090130-create-table-campaign_kpis" author="PhamPhucThien">
-        <comment>KPI kỳ vọng (BR-1.1, BR-6.1).</comment>
         <preConditions onFail="MARK_RAN">
             <not><tableExists tableName="campaign_kpis"/></not>
         </preConditions>
+        <comment>KPI kỳ vọng (BR-1.1, BR-6.1).</comment>
 
         <sql>
             CREATE TABLE campaign_kpis (

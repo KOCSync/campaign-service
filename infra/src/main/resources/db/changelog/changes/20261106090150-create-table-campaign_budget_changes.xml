@@ -6,10 +6,10 @@
             https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
 
     <changeSet id="20261106090150-create-table-campaign_budget_changes" author="PhamPhucThien">
-        <comment>Log đổi ngân sách sau khi active (BR-1.4). Người/lúc đổi = created_by/created_at.</comment>
         <preConditions onFail="MARK_RAN">
             <not><tableExists tableName="campaign_budget_changes"/></not>
         </preConditions>
+        <comment>Log đổi ngân sách sau khi active (BR-1.4). Người/lúc đổi = created_by/created_at.</comment>
 
         <sql>
             CREATE TABLE campaign_budget_changes (

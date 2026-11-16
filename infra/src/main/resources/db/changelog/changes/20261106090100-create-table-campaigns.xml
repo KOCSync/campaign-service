@@ -6,10 +6,10 @@
             https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
 
     <changeSet id="20261106090100-create-table-campaigns" author="PhamPhucThien">
-        <comment>Campaign (BR-1.x, FR-03). Tenant = business_id.</comment>
         <preConditions onFail="MARK_RAN">
             <not><tableExists tableName="campaigns"/></not>
         </preConditions>
+        <comment>Campaign (BR-1.x, FR-03). Tenant = business_id.</comment>
 
         <sql>
             CREATE TABLE campaigns (

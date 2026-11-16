@@ -6,10 +6,10 @@
             https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
 
     <changeSet id="20261106090220-create-table-collaboration_agreements" author="PhamPhucThien">
-        <comment>Điều khoản hợp tác — KOC chính thức tham gia khi có bản confirmed (BR-10.1/10.2).</comment>
         <preConditions onFail="MARK_RAN">
             <not><tableExists tableName="collaboration_agreements"/></not>
         </preConditions>
+        <comment>Điều khoản hợp tác — KOC chính thức tham gia khi có bản confirmed (BR-10.1/10.2).</comment>
 
         <sql>
             CREATE TABLE collaboration_agreements (

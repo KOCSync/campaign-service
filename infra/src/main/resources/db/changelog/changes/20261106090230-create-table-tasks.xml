@@ -6,10 +6,10 @@
             https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
 
     <changeSet id="20261106090230-create-table-tasks" author="PhamPhucThien">
-        <comment>Task trong workspace (BR-5.3 tự gắn overdue).</comment>
         <preConditions onFail="MARK_RAN">
             <not><tableExists tableName="tasks"/></not>
         </preConditions>
+        <comment>Task trong workspace (BR-5.3 tự gắn overdue).</comment>
 
         <sql>
             CREATE TABLE tasks (
