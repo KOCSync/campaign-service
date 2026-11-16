@@ -22,7 +22,7 @@ public final class CampaignEntities {
     private CampaignEntities() {
     }
 
-    @Entity
+    @Entity(name = "CampaignJpaEntity")
     @Table(name = "campaigns")
     @Getter
     @Setter
@@ -63,7 +63,7 @@ public final class CampaignEntities {
         }
     }
 
-    @Entity
+    @Entity(name = "RequirementJpaEntity")
     @Table(name = "campaign_requirements")
     @Getter
     @Setter
@@ -91,7 +91,7 @@ public final class CampaignEntities {
         }
     }
 
-    @Entity
+    @Entity(name = "ContentFormatJpaEntity")
     @Table(name = "campaign_content_formats")
     @Getter
     @Setter
@@ -113,7 +113,7 @@ public final class CampaignEntities {
         }
     }
 
-    @Entity
+    @Entity(name = "KpiJpaEntity")
     @Table(name = "campaign_kpis")
     @Getter
     @Setter
@@ -138,7 +138,7 @@ public final class CampaignEntities {
         }
     }
 
-    @Entity
+    @Entity(name = "MilestoneJpaEntity")
     @Table(name = "campaign_milestones")
     @Getter
     @Setter
@@ -166,7 +166,7 @@ public final class CampaignEntities {
         }
     }
 
-    @Entity
+    @Entity(name = "BudgetChangeJpaEntity")
     @Table(name = "campaign_budget_changes")
     @Getter
     @Setter
