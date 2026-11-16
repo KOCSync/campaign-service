@@ -13,15 +13,15 @@
 
         <sql>
             CREATE TABLE tasks (
-                id           uuid         NOT NULL,
-                workspace_id uuid         NOT NULL,
-                title        varchar(255) NOT NULL,
+                id           uuid,
+                workspace_id uuid,
+                title        varchar(255),
                 description  varchar(255),
                 deadline     timestamptz,
-                status       varchar(255) NOT NULL,
-                created_at   timestamptz  NOT NULL,
+                status       varchar(255),
+                created_at   timestamptz,
                 created_by   uuid,
-                updated_at   timestamptz  NOT NULL,
+                updated_at   timestamptz,
                 updated_by   uuid
             );
             CREATE INDEX idx_tasks_id ON tasks (id);

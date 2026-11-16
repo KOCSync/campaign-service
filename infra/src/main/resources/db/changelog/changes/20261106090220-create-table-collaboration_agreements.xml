@@ -13,14 +13,14 @@
 
         <sql>
             CREATE TABLE collaboration_agreements (
-                id            uuid         NOT NULL,
-                workspace_id  uuid         NOT NULL,
-                terms_version varchar(255) NOT NULL,
-                status        varchar(255) NOT NULL,
+                id            uuid,
+                workspace_id  uuid,
+                terms_version varchar(255),
+                status        varchar(255),
                 confirmed_at  timestamptz,
-                created_at    timestamptz  NOT NULL,
+                created_at    timestamptz,
                 created_by    uuid,
-                updated_at    timestamptz  NOT NULL,
+                updated_at    timestamptz,
                 updated_by    uuid
             );
             CREATE INDEX idx_collaboration_agreements_id ON collaboration_agreements (id);

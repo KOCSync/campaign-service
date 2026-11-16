@@ -13,12 +13,12 @@
 
         <sql>
             CREATE TABLE campaign_content_formats (
-                id          uuid         NOT NULL,
-                campaign_id uuid         NOT NULL,
-                format      varchar(255) NOT NULL,
-                created_at  timestamptz  NOT NULL,
+                id          uuid,
+                campaign_id uuid,
+                format      varchar(255),
+                created_at  timestamptz,
                 created_by  uuid,
-                updated_at  timestamptz  NOT NULL,
+                updated_at  timestamptz,
                 updated_by  uuid
             );
             CREATE INDEX idx_campaign_content_formats_id ON campaign_content_formats (id);

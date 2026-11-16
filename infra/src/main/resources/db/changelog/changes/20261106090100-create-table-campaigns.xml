@@ -13,19 +13,19 @@
 
         <sql>
             CREATE TABLE campaigns (
-                id               uuid          NOT NULL,
-                business_id      uuid          NOT NULL,
+                id               uuid,
+                business_id      uuid,
                 payment_model    varchar(255),
-                name             varchar(255)  NOT NULL,
+                name             varchar(255),
                 objective        varchar(255),
                 budget           numeric(38,2),
                 required_koc_qty integer,
-                status           varchar(255)  NOT NULL,
+                status           varchar(255),
                 start_date       date,
                 end_date         date,
-                created_at       timestamptz   NOT NULL,
+                created_at       timestamptz,
                 created_by       uuid,
-                updated_at       timestamptz   NOT NULL,
+                updated_at       timestamptz,
                 updated_by       uuid
             );
             CREATE INDEX idx_campaigns_id ON campaigns (id);

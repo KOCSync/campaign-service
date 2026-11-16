@@ -13,16 +13,16 @@
 
         <sql>
             CREATE TABLE invitations (
-                id                uuid         NOT NULL,
-                campaign_id       uuid         NOT NULL,
-                koc_id            uuid         NOT NULL,
-                status            varchar(255) NOT NULL,
-                sent_at           timestamptz  NOT NULL,
-                response_deadline timestamptz  NOT NULL,
+                id                uuid,
+                campaign_id       uuid,
+                koc_id            uuid,
+                status            varchar(255),
+                sent_at           timestamptz,
+                response_deadline timestamptz,
                 responded_at      timestamptz,
-                created_at        timestamptz  NOT NULL,
+                created_at        timestamptz,
                 created_by        uuid,
-                updated_at        timestamptz  NOT NULL,
+                updated_at        timestamptz,
                 updated_by        uuid
             );
             CREATE INDEX idx_invitations_id ON invitations (id);

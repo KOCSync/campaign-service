@@ -13,13 +13,13 @@
 
         <sql>
             CREATE TABLE campaign_kpis (
-                id           uuid          NOT NULL,
-                campaign_id  uuid          NOT NULL,
-                kpi_name     varchar(255)  NOT NULL,
+                id           uuid,
+                campaign_id  uuid,
+                kpi_name     varchar(255),
                 target_value numeric(38,2),
-                created_at   timestamptz   NOT NULL,
+                created_at   timestamptz,
                 created_by   uuid,
-                updated_at   timestamptz   NOT NULL,
+                updated_at   timestamptz,
                 updated_by   uuid
             );
             CREATE INDEX idx_campaign_kpis_id ON campaign_kpis (id);

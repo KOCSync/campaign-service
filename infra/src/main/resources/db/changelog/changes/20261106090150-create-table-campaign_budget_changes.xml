@@ -13,14 +13,14 @@
 
         <sql>
             CREATE TABLE campaign_budget_changes (
-                id          uuid          NOT NULL,
-                campaign_id uuid          NOT NULL,
+                id          uuid,
+                campaign_id uuid,
                 old_budget  numeric(38,2),
-                new_budget  numeric(38,2) NOT NULL,
-                reason      varchar(255)  NOT NULL,
-                created_at  timestamptz   NOT NULL,
+                new_budget  numeric(38,2),
+                reason      varchar(255),
+                created_at  timestamptz,
                 created_by  uuid,
-                updated_at  timestamptz   NOT NULL,
+                updated_at  timestamptz,
                 updated_by  uuid
             );
             CREATE INDEX idx_campaign_budget_changes_id ON campaign_budget_changes (id);
