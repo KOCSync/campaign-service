@@ -229,6 +229,14 @@ final class CollaborationPersistenceAdapters {
         }
 
         @Override
+        public PageResult<Task> findByKocId(UUID kocId, PageQuery page) {
+            Page<TaskJpaEntity> result = repository.findByKocId(kocId,
+                    PageRequest.of(page.page(), page.size(), Sort.by(Sort.Direction.DESC, "createdAt")));
+            return new PageResult<>(result.map(TaskAdapter::toDomain).getContent(), page.page(), page.size(),
+                    result.getTotalElements());
+        }
+
+        @Override
         @Transactional
         public Task save(Task task) {
             TaskJpaEntity e = repository.findById(task.getId())

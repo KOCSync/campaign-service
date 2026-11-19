@@ -8,6 +8,7 @@ import com.coreflows.campaign.api.web.dto.Dtos.ReviseTermsRequest;
 import com.coreflows.campaign.api.web.dto.Dtos.TaskRequest;
 import com.coreflows.campaign.api.web.dto.Dtos.TaskResponse;
 import com.coreflows.campaign.api.web.dto.Dtos.WorkspaceResponse;
+import com.coreflows.campaign.core.application.port.in.PageQuery;
 import com.coreflows.campaign.core.application.port.in.CollaborationUseCase;
 import com.coreflows.campaign.core.application.port.in.CollaborationUseCase.TaskAction;
 import com.coreflows.campaign.core.application.port.in.PageQuery;
@@ -80,6 +81,17 @@ public class WorkspaceController {
                                          @PathVariable String action) {
         TaskAction taskAction = TaskAction.valueOf(action.replace('-', '_').toUpperCase(Locale.ROOT));
         return TaskResponse.from(collaboration.changeTaskStatus(JwtClaims.toActor(jwt), id, taskAction));
+    }
+
+    /** KOC: danh sách task của họ trên mọi workspace đang hoạt động. */
+    @GetMapping("/tasks/mine")
+    @PreAuthorize("hasRole('KOC')")
+    public PageResponse<TaskResponse> listMyKocTasks(@AuthenticationPrincipal Jwt jwt,
+                                                      @RequestParam(defaultValue = "0") int page,
+                                                      @RequestParam(defaultValue = "10") int size) {
+        return PageResponse.from(
+                collaboration.listMyKocTasks(JwtClaims.toActor(jwt), new PageQuery(page, size))
+                        .map(TaskResponse::from));
     }
 
     @PostMapping("/workspaces/{id}/messages")

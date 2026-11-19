@@ -76,6 +76,8 @@ public final class Repositories {
 
         List<Task> findOverdueCandidates(Instant now);
 
+        PageResult<Task> findByKocId(UUID kocId, PageQuery page);
+
         Task save(Task task);
     }
 

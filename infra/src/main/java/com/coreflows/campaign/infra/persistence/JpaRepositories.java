@@ -107,6 +107,15 @@ final class JpaRepositories {
         List<TaskJpaEntity> findByWorkspaceIdOrderByCreatedAt(UUID workspaceId);
 
         List<TaskJpaEntity> findByStatusInAndDeadlineBefore(Collection<String> statuses, Instant now);
+
+        @Query("""
+                select t from TaskJpaEntity t
+                where t.workspaceId in (
+                    select w.id from WorkspaceJpaEntity w where w.invitationId in (
+                        select i.id from InvitationJpaEntity i
+                        where i.kocId = :kocId and i.status = 'accepted'))
+                """)
+        Page<TaskJpaEntity> findByKocId(@Param("kocId") UUID kocId, Pageable pageable);
     }
 
     interface MessageJpaRepository extends JpaRepository<MessageJpaEntity, UUID> {

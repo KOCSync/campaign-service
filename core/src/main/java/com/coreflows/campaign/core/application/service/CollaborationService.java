@@ -149,6 +149,14 @@ public class CollaborationService implements CollaborationUseCase {
         });
     }
 
+    @Override
+    public PageResult<Task> listMyKocTasks(Actor actor, PageQuery page) {
+        if (actor.kocProfileId() == null) {
+            throw new OperationNotPermittedException("Only KOC can list their tasks");
+        }
+        return tasks.findByKocId(actor.kocProfileId(), page);
+    }
+
     private Context load(UUID workspaceId) {
         Workspace workspace = workspaces.findById(workspaceId)
                 .orElseThrow(() -> new NotFoundException("Workspace", workspaceId));

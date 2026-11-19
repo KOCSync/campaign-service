@@ -33,6 +33,8 @@ public interface CollaborationUseCase {
 
     PageResult<Message> listMessages(Actor actor, UUID workspaceId, PageQuery page);
 
+    PageResult<Task> listMyKocTasks(Actor actor, PageQuery page);
+
     /** Job hệ thống — số task vừa gắn overdue (BR-5.3). */
     int flagOverdueTasks();
 
