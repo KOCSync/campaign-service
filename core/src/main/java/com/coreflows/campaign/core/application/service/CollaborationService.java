@@ -21,7 +21,10 @@ import com.coreflows.campaign.core.domain.model.Workspace;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -160,21 +163,40 @@ public class CollaborationService implements CollaborationUseCase {
     }
 
     @Override
-    public List<Task> listOverdueTasks(Actor actor) {
+    public List<TaskWithContext> listOverdueTasks(Actor actor) {
+        List<Task> overdue;
         if (actor.isStaff()) {
-            List<Workspace> all = workspaces.findByCampaignId(null);
-            // staff: lấy workspace từ mọi campaign — tạm lấy hết
-            return tasks.findByWorkspaceIds(all.stream().map(Workspace::getId).toList()).stream()
+            // Staff (ADMIN/MODERATOR) xem toàn bộ — scope không giới hạn theo business
+            List<Workspace> all = workspaces.findAll();
+            overdue = tasks.findByWorkspaceIds(all.stream().map(Workspace::getId).toList()).stream()
+                    .filter(t -> t.getStatus() == TaskStatus.OVERDUE).toList();
+        } else {
+            Access.requireBusiness(actor);
+            List<Campaign> owned = campaigns.findByBusinessId(actor.businessProfileId());
+            List<UUID> workspaceIds = owned.stream()
+                    .flatMap(c -> workspaces.findByCampaignId(c.getId()).stream())
+                    .map(Workspace::getId)
+                    .collect(Collectors.toList());
+            overdue = tasks.findByWorkspaceIds(workspaceIds).stream()
                     .filter(t -> t.getStatus() == TaskStatus.OVERDUE).toList();
         }
-        Access.requireBusiness(actor);
-        List<Campaign> owned = campaigns.search(actor.businessProfileId(), null, new PageQuery(0, 1000)).items();
-        List<UUID> workspaceIds = owned.stream()
-                .flatMap(c -> workspaces.findByCampaignId(c.getId()).stream())
-                .map(Workspace::getId)
-                .collect(Collectors.toList());
-        return tasks.findByWorkspaceIds(workspaceIds).stream()
-                .filter(t -> t.getStatus() == TaskStatus.OVERDUE).toList();
+        // Enrich: task → workspace → invitation → campaign (join nội bộ, cùng DB)
+        Map<UUID, TaskWithContext> cache = new HashMap<>();
+        List<TaskWithContext> result = new ArrayList<>();
+        for (Task task : overdue) {
+            TaskWithContext enriched = cache.get(task.getWorkspaceId());
+            if (enriched == null) {
+                Context ctx = load(task.getWorkspaceId());
+                enriched = new TaskWithContext(task, ctx.campaign().getId(),
+                        ctx.campaign().getDetails().name());
+                cache.put(task.getWorkspaceId(), enriched);
+            } else {
+                // workspace cùng nhưng task khác → tạo bản mới với task hiện tại
+                enriched = new TaskWithContext(task, enriched.campaignId(), enriched.campaignName());
+            }
+            result.add(enriched);
+        }
+        return result;
     }
 
     private Context load(UUID workspaceId) {

@@ -151,6 +151,11 @@ final class CollaborationPersistenceAdapters {
         }
 
         @Override
+        public List<Workspace> findAll() {
+            return workspaces.findAll().stream().map(this::toDomain).toList();
+        }
+
+        @Override
         public boolean existsConfirmedAgreementForCampaign(UUID campaignId) {
             return agreements.existsConfirmedForCampaign(campaignId);
         }

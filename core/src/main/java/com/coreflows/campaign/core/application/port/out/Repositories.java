@@ -31,6 +31,9 @@ public final class Repositories {
 
         PageResult<Campaign> search(UUID businessId, CampaignStatus status, PageQuery page);
 
+        /** Tất cả campaign của một business, không phân trang — dùng cho summary và overdue. */
+        List<Campaign> findByBusinessId(UUID businessId);
+
         Campaign save(Campaign campaign);
 
         BudgetChange saveBudgetChange(BudgetChange change);
@@ -61,6 +64,9 @@ public final class Repositories {
         Optional<Workspace> findById(UUID id);
 
         List<Workspace> findByCampaignId(UUID campaignId);
+
+        /** Tất cả workspace — dùng cho staff khi list overdue tasks (FC7). */
+        List<Workspace> findAll();
 
         /** Campaign đã có ít nhất 1 KOC xác nhận điều khoản chưa (BR-10.1). */
         boolean existsConfirmedAgreementForCampaign(UUID campaignId);

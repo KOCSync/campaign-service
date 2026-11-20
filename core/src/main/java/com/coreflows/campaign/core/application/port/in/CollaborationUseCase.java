@@ -35,8 +35,12 @@ public interface CollaborationUseCase {
 
     PageResult<Task> listMyKocTasks(Actor actor, PageQuery page);
 
-    /** B-02: danh sách task OVERDUE của business — lọc theo campaign của business đó. */
-    List<Task> listOverdueTasks(Actor actor);
+    /**
+     * B-02: danh sách task OVERDUE của business — kèm context chiến dịch
+     * (campaignId + campaignName) để FE hiển thị trong bảng Cần xử lý.
+     * Join nội bộ: task → workspace → invitation → campaign (cùng DB).
+     */
+    List<TaskWithContext> listOverdueTasks(Actor actor);
 
     /** Job hệ thống — số task vừa gắn overdue (BR-5.3). */
     int flagOverdueTasks();
@@ -47,5 +51,9 @@ public interface CollaborationUseCase {
     }
 
     record WorkspaceView(Workspace workspace, Invitation invitation) {
+    }
+
+    /** Task OVERDUE kèm context chiến dịch — FE cần campaignId/campaignName để hiển thị và điều hướng. */
+    record TaskWithContext(Task task, UUID campaignId, String campaignName) {
     }
 }

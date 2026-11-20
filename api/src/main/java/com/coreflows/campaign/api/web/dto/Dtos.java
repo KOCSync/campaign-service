@@ -1,6 +1,7 @@
 package com.coreflows.campaign.api.web.dto;
 
 import com.coreflows.campaign.core.application.port.in.CampaignUseCase.CampaignSummary;
+import com.coreflows.campaign.core.application.port.in.CollaborationUseCase;
 import com.coreflows.campaign.core.application.port.in.CollaborationUseCase.WorkspaceView;
 import com.coreflows.campaign.core.application.port.in.PageResult;
 import com.coreflows.campaign.core.domain.model.Agreement;
@@ -179,6 +180,19 @@ public final class Dtos {
         public static TaskResponse from(Task t) {
             return new TaskResponse(t.getId(), t.getWorkspaceId(), t.getTitle(), t.getDescription(), t.getDeadline(),
                     t.getStatus(), Audit.from(t.getAudit()));
+        }
+    }
+
+    /** Task OVERDUE kèm context chiến dịch — FE cần campaignId/campaignName để hiển thị ở B-02. */
+    public record TaskWithCampaignResponse(UUID id, UUID workspaceId, String title, String description,
+                                           Instant deadline, TaskStatus status, Audit audit,
+                                           UUID campaignId, String campaignName) {
+
+        public static TaskWithCampaignResponse from(CollaborationUseCase.TaskWithContext twc) {
+            Task t = twc.task();
+            return new TaskWithCampaignResponse(t.getId(), t.getWorkspaceId(), t.getTitle(), t.getDescription(),
+                    t.getDeadline(), t.getStatus(), Audit.from(t.getAudit()),
+                    twc.campaignId(), twc.campaignName());
         }
     }
 

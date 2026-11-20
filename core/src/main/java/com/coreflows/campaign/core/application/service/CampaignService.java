@@ -161,15 +161,15 @@ public class CampaignService implements CampaignUseCase {
     @Override
     public CampaignSummary summary(Actor actor) {
         Access.requireBusiness(actor);
-        PageResult<Campaign> all = campaigns.search(actor.businessProfileId(), null, new PageQuery(0, 1000));
-        Map<String, Long> countsByStatus = all.items().stream()
+        List<Campaign> all = campaigns.findByBusinessId(actor.businessProfileId());
+        Map<String, Long> countsByStatus = all.stream()
                 .collect(Collectors.groupingBy(c -> c.getStatus().code(), Collectors.counting()));
-        BigDecimal activeBudget = all.items().stream()
+        BigDecimal activeBudget = all.stream()
                 .filter(c -> c.getStatus() == CampaignStatus.READY_TO_RECRUIT || c.getStatus() == CampaignStatus.ACTIVE)
                 .map(c -> c.getDetails().budget())
                 .filter(Objects::nonNull)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
-        BigDecimal committedFee = all.items().stream()
+        BigDecimal committedFee = all.stream()
                 .filter(c -> c.getStatus() == CampaignStatus.ACTIVE)
                 .map(c -> c.getDetails().budget())
                 .filter(Objects::nonNull)

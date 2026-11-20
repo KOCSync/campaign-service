@@ -95,6 +95,11 @@ public class CampaignPersistenceAdapter implements CampaignRepositoryPort {
     }
 
     @Override
+    public List<Campaign> findByBusinessId(UUID businessId) {
+        return campaigns.findByBusinessId(businessId).stream().map(this::toDomain).toList();
+    }
+
+    @Override
     @Transactional
     public Campaign save(Campaign campaign) {
         UUID id = campaign.getId();

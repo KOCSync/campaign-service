@@ -38,6 +38,8 @@ final class JpaRepositories {
         @Lock(LockModeType.PESSIMISTIC_WRITE)
         @Query("select c from CampaignJpaEntity c where c.id = :id")
         Optional<CampaignJpaEntity> findByIdForUpdate(@Param("id") UUID id);
+
+        List<CampaignJpaEntity> findByBusinessId(UUID businessId);
     }
 
     interface RequirementJpaRepository extends JpaRepository<RequirementJpaEntity, UUID> {
