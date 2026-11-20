@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+            https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <changeSet id="20261120120000-create-table-campaign_scoring_settings" author="PhamPhucThien">
+        <preConditions onFail="MARK_RAN">
+            <not><tableExists tableName="campaign_scoring_settings"/></not>
+        </preConditions>
+        <comment>Cấu hình chấm điểm KOC của campaign: ngách (JSON array) + trọng số từng chỉ số (JSON object).</comment>
+
+        <sql>
+            CREATE TABLE campaign_scoring_settings (
+                campaign_id     uuid,
+                niches          varchar(255),
+                weights         varchar(2000),
+                missing_as_zero boolean,
+                created_at      timestamptz,
+                created_by      uuid,
+                updated_at      timestamptz,
+                updated_by      uuid
+            );
+            CREATE INDEX idx_campaign_scoring_settings_campaign_id ON campaign_scoring_settings (campaign_id);
+        </sql>
+
+        <rollback>
+            <sql>DROP TABLE campaign_scoring_settings;</sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

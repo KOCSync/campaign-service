@@ -11,6 +11,9 @@ import com.coreflows.campaign.core.application.port.out.TransactionPort;
 import com.coreflows.campaign.core.application.service.CampaignService;
 import com.coreflows.campaign.core.application.service.CollaborationService;
 import com.coreflows.campaign.core.application.service.RecruitmentService;
+import com.coreflows.campaign.core.application.service.ScoringService;
+import com.coreflows.campaign.core.application.port.out.ScoringPorts.AiScoringPort;
+import com.coreflows.campaign.core.application.port.out.ScoringPorts.ScoringRepositoryPort;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -39,6 +42,12 @@ public class UseCaseConfig {
                                           WorkspaceRepositoryPort workspaces, TransactionPort tx, Clock clock,
                                           KocEligibilityPort kocEligibility) {
         return new RecruitmentService(campaigns, invitations, workspaces, tx, clock, kocEligibility);
+    }
+
+    @Bean
+    ScoringService scoringService(CampaignRepositoryPort campaigns, InvitationRepositoryPort invitations,
+                                  ScoringRepositoryPort scoring, AiScoringPort ai, TransactionPort tx, Clock clock) {
+        return new ScoringService(campaigns, invitations, scoring, ai, tx, clock);
     }
 
     @Bean

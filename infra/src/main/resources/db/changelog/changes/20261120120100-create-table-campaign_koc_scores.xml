@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+            https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <changeSet id="20261120120100-create-table-campaign_koc_scores" author="PhamPhucThien">
+        <preConditions onFail="MARK_RAN">
+            <not><tableExists tableName="campaign_koc_scores"/></not>
+        </preConditions>
+        <comment>Điểm KOC theo campaign do hệ thống AI tính (score, đóng góp từng chỉ số, content_fit, fraud_risk, cờ).</comment>
+
+        <sql>
+            CREATE TABLE campaign_koc_scores (
+                id            uuid,
+                campaign_id   uuid,
+                koc_id        uuid,
+                score         numeric(6,2),
+                contributions varchar(4000),
+                content_fit   numeric(6,2),
+                fraud_risk    numeric(6,4),
+                flags         varchar(2000),
+                computed_at   timestamptz,
+                created_at    timestamptz,
+                created_by    uuid,
+                updated_at    timestamptz,
+                updated_by    uuid
+            );
+            CREATE INDEX idx_campaign_koc_scores_id ON campaign_koc_scores (id);
+            CREATE INDEX idx_campaign_koc_scores_campaign_id_koc_id ON campaign_koc_scores (campaign_id, koc_id);
+        </sql>
+
+        <rollback>
+            <sql>DROP TABLE campaign_koc_scores;</sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

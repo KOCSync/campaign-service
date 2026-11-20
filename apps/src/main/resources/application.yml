@@ -43,6 +43,12 @@ campaign:
   koc:
     base-url: ${KOC_SERVICE_URL:}
     internal-secret: ${KOC_INTERNAL_SECRET:}
+  # AI cham diem KOC (VPS rieng, qua internet). base-url TRONG = tat. Da cau hinh: https + api-key >= 32 ky tu.
+  ai:
+    base-url: ${AI_SCORING_URL:}
+    api-key: ${AI_SCORING_API_KEY:}
+    connect-timeout: ${AI_CONNECT_TIMEOUT:3s}
+    read-timeout: ${AI_READ_TIMEOUT:10s}
   jobs:
     enabled: ${CAMPAIGN_JOBS_ENABLED:true}
     interval: ${CAMPAIGN_JOBS_INTERVAL:PT1M}
