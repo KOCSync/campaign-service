@@ -113,6 +113,28 @@ public final class CampaignEntities {
         }
     }
 
+    @Entity(name = "TargetPlatformJpaEntity")
+    @Table(name = "campaign_target_platforms")
+    @Getter
+    @Setter
+    @NoArgsConstructor(access = AccessLevel.PROTECTED)
+    public static class TargetPlatformJpaEntity extends AuditableJpaEntity {
+
+        @Id
+        private UUID id;
+
+        @Column(name = "campaign_id", nullable = false, updatable = false)
+        private UUID campaignId;
+
+        @Column(nullable = false)
+        private String platform;
+
+        public TargetPlatformJpaEntity(UUID id, UUID campaignId) {
+            this.id = id;
+            this.campaignId = campaignId;
+        }
+    }
+
     @Entity(name = "KpiJpaEntity")
     @Table(name = "campaign_kpis")
     @Getter

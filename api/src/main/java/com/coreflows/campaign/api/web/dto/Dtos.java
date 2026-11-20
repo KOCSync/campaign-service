@@ -51,10 +51,11 @@ public final class Dtos {
             @Positive Integer requiredKocQty,
             PaymentModel paymentModel,
             LocalDate startDate,
-            LocalDate endDate) {
+            LocalDate endDate,
+            List<String> platforms) {
 
         public CampaignDetails toDetails() {
-            return new CampaignDetails(name, objective, budget, requiredKocQty, paymentModel, startDate, endDate);
+            return new CampaignDetails(name, objective, budget, requiredKocQty, paymentModel, startDate, endDate, platforms);
         }
     }
 
@@ -106,7 +107,7 @@ public final class Dtos {
     public record CampaignResponse(UUID id, UUID businessId, String name, String objective, BigDecimal budget,
                                    Integer requiredKocQty, PaymentModel paymentModel, CampaignStatus status,
                                    LocalDate startDate, LocalDate endDate, RequirementResponse requirement,
-                                   List<String> contentFormats, List<KpiResponse> kpis,
+                                   List<String> contentFormats, List<String> targetPlatforms, List<KpiResponse> kpis,
                                    List<MilestoneResponse> milestones, Audit audit) {
 
         public static CampaignResponse from(Campaign c) {
@@ -115,6 +116,7 @@ public final class Dtos {
                     d.requiredKocQty(), d.paymentModel(), c.getStatus(), d.startDate(), d.endDate(),
                     RequirementResponse.from(c.getRequirement()),
                     c.getContentFormats().stream().map(f -> f.format()).toList(),
+                    c.getTargetPlatforms().stream().map(p -> p.platform()).toList(),
                     c.getKpis().stream().map(k -> new KpiResponse(k.id(), k.kpiName(), k.targetValue())).toList(),
                     c.getMilestones().stream().map(m -> new MilestoneResponse(m.id(), m.name(), m.dueDate(),
                             m.weightPercent())).toList(),

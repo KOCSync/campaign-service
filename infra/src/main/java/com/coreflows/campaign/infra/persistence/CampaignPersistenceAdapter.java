@@ -9,6 +9,7 @@ import com.coreflows.campaign.core.domain.model.CampaignChildren.ContentFormat;
 import com.coreflows.campaign.core.domain.model.CampaignChildren.Kpi;
 import com.coreflows.campaign.core.domain.model.CampaignChildren.Milestone;
 import com.coreflows.campaign.core.domain.model.CampaignChildren.Requirement;
+import com.coreflows.campaign.core.domain.model.CampaignChildren.TargetPlatform;
 import com.coreflows.campaign.core.domain.model.CampaignDetails;
 import com.coreflows.campaign.core.domain.model.CampaignStatus;
 import com.coreflows.campaign.core.domain.model.PaymentModel;
@@ -18,6 +19,7 @@ import com.coreflows.campaign.infra.persistence.JpaRepositories.ContentFormatJpa
 import com.coreflows.campaign.infra.persistence.JpaRepositories.KpiJpaRepository;
 import com.coreflows.campaign.infra.persistence.JpaRepositories.MilestoneJpaRepository;
 import com.coreflows.campaign.infra.persistence.JpaRepositories.RequirementJpaRepository;
+import com.coreflows.campaign.infra.persistence.JpaRepositories.TargetPlatformJpaRepository;
 import com.coreflows.campaign.infra.persistence.entity.AuditableJpaEntity;
 import com.coreflows.campaign.infra.persistence.entity.CampaignEntities.BudgetChangeJpaEntity;
 import com.coreflows.campaign.infra.persistence.entity.CampaignEntities.CampaignJpaEntity;
@@ -25,6 +27,7 @@ import com.coreflows.campaign.infra.persistence.entity.CampaignEntities.ContentF
 import com.coreflows.campaign.infra.persistence.entity.CampaignEntities.KpiJpaEntity;
 import com.coreflows.campaign.infra.persistence.entity.CampaignEntities.MilestoneJpaEntity;
 import com.coreflows.campaign.infra.persistence.entity.CampaignEntities.RequirementJpaEntity;
+import com.coreflows.campaign.infra.persistence.entity.CampaignEntities.TargetPlatformJpaEntity;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -53,16 +56,18 @@ public class CampaignPersistenceAdapter implements CampaignRepositoryPort {
     private final CampaignJpaRepository campaigns;
     private final RequirementJpaRepository requirements;
     private final ContentFormatJpaRepository formats;
+    private final TargetPlatformJpaRepository targetPlatforms;
     private final KpiJpaRepository kpis;
     private final MilestoneJpaRepository milestones;
     private final BudgetChangeJpaRepository budgetChanges;
-
-    CampaignPersistenceAdapter(CampaignJpaRepository campaigns, RequirementJpaRepository requirements,
-                               ContentFormatJpaRepository formats, KpiJpaRepository kpis,
+CampaignPersistenceAdapter(CampaignJpaRepository campaigns, RequirementJpaRepository requirements,
+                               ContentFormatJpaRepository formats, TargetPlatformJpaRepository targetPlatforms,
+                               KpiJpaRepository kpis,
                                MilestoneJpaRepository milestones, BudgetChangeJpaRepository budgetChanges) {
         this.campaigns = campaigns;
         this.requirements = requirements;
         this.formats = formats;
+        this.targetPlatforms = targetPlatforms;
         this.kpis = kpis;
         this.milestones = milestones;
         this.budgetChanges = budgetChanges;
@@ -127,6 +132,9 @@ public class CampaignPersistenceAdapter implements CampaignRepositoryPort {
         sync(formats, formats.findByCampaignIdOrderByCreatedAt(id), campaign.getContentFormats(),
                 ContentFormat::id, ContentFormatJpaEntity::getId, f -> new ContentFormatJpaEntity(f.id(), id),
                 (f, ent) -> ent.setFormat(f.format()));
+        sync(targetPlatforms, targetPlatforms.findByCampaignIdOrderByCreatedAt(id), campaign.getTargetPlatforms(),
+                TargetPlatform::id, TargetPlatformJpaEntity::getId, p -> new TargetPlatformJpaEntity(p.id(), id),
+                (p, ent) -> ent.setPlatform(p.platform()));
         sync(kpis, kpis.findByCampaignIdOrderByCreatedAt(id), campaign.getKpis(),
                 Kpi::id, KpiJpaEntity::getId, k -> new KpiJpaEntity(k.id(), id),
                 (k, ent) -> {
@@ -186,6 +194,9 @@ public class CampaignPersistenceAdapter implements CampaignRepositoryPort {
         List<ContentFormat> contentFormats = formats.findByCampaignIdOrderByCreatedAt(id).stream()
                 .map(f -> new ContentFormat(f.getId(), f.getFormat(), f.toAuditInfo()))
                 .toList();
+        List<TargetPlatform> platforms = targetPlatforms.findByCampaignIdOrderByCreatedAt(id).stream()
+                .map(p -> new TargetPlatform(p.getId(), p.getPlatform(), p.toAuditInfo()))
+                .toList();
         List<Kpi> kpiList = kpis.findByCampaignIdOrderByCreatedAt(id).stream()
                 .map(k -> new Kpi(k.getId(), k.getKpiName(), k.getTargetValue(), k.toAuditInfo()))
                 .toList();
@@ -195,9 +206,10 @@ public class CampaignPersistenceAdapter implements CampaignRepositoryPort {
                 .toList();
         CampaignDetails details = new CampaignDetails(e.getName(), e.getObjective(), e.getBudget(),
                 e.getRequiredKocQty(), e.getPaymentModel() == null ? null : PaymentModel.fromCode(e.getPaymentModel()),
-                e.getStartDate(), e.getEndDate());
+                e.getStartDate(), e.getEndDate(),
+                platforms.stream().map(TargetPlatform::platform).toList());
         return Campaign.restore(id, e.getBusinessId(), details, CampaignStatus.fromCode(e.getStatus()), requirement,
-                contentFormats, kpiList, milestoneList, e.toAuditInfo());
+                contentFormats, platforms, kpiList, milestoneList, e.toAuditInfo());
     }
 
     private BudgetChange toDomain(BudgetChangeJpaEntity e) {

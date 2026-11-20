@@ -30,7 +30,7 @@ class DomainTest {
 
     private static CampaignDetails fullDetails() {
         return new CampaignDetails("Serum Mộc", "Review serum mới", new BigDecimal("50000000"), 5,
-                PaymentModel.FIXED, LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 31));
+                PaymentModel.FIXED, LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 31), List.of("tiktok"));
     }
 
     @Test
