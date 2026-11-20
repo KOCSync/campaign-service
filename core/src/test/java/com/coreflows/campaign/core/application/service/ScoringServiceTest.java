@@ -49,7 +49,7 @@ class ScoringServiceTest {
 
     private final UUID businessId = UUID.randomUUID();
     private final Campaign campaign = Campaign.draft(businessId, new CampaignDetails("Kem chống nắng", "Bán hàng",
-            new BigDecimal("50000000"), 5, PaymentModel.FIXED, LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 31)));
+            new BigDecimal("50000000"), 5, PaymentModel.FIXED, LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 31), List.of("tiktok")));
     private final Actor owner = new Actor(UUID.randomUUID(), UserRole.BUSINESS, businessId, null);
     private final Actor otherBusiness = new Actor(UUID.randomUUID(), UserRole.BUSINESS, UUID.randomUUID(), null);
     private final Actor admin = new Actor(UUID.randomUUID(), UserRole.ADMIN, null, null);
