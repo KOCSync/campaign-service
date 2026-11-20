@@ -57,6 +57,9 @@ public final class CampaignEntities {
         @Column(name = "end_date")
         private LocalDate endDate;
 
+        @Column(name = "target_platforms")
+        private String targetPlatforms;
+
         public CampaignJpaEntity(UUID id, UUID businessId) {
             this.id = id;
             this.businessId = businessId;
@@ -108,28 +111,6 @@ public final class CampaignEntities {
         private String format;
 
         public ContentFormatJpaEntity(UUID id, UUID campaignId) {
-            this.id = id;
-            this.campaignId = campaignId;
-        }
-    }
-
-    @Entity(name = "TargetPlatformJpaEntity")
-    @Table(name = "campaign_target_platforms")
-    @Getter
-    @Setter
-    @NoArgsConstructor(access = AccessLevel.PROTECTED)
-    public static class TargetPlatformJpaEntity extends AuditableJpaEntity {
-
-        @Id
-        private UUID id;
-
-        @Column(name = "campaign_id", nullable = false, updatable = false)
-        private UUID campaignId;
-
-        @Column(nullable = false)
-        private String platform;
-
-        public TargetPlatformJpaEntity(UUID id, UUID campaignId) {
             this.id = id;
             this.campaignId = campaignId;
         }

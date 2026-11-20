@@ -6,7 +6,6 @@ import com.coreflows.campaign.infra.persistence.entity.CampaignEntities.ContentF
 import com.coreflows.campaign.infra.persistence.entity.CampaignEntities.KpiJpaEntity;
 import com.coreflows.campaign.infra.persistence.entity.CampaignEntities.MilestoneJpaEntity;
 import com.coreflows.campaign.infra.persistence.entity.CampaignEntities.RequirementJpaEntity;
-import com.coreflows.campaign.infra.persistence.entity.CampaignEntities.TargetPlatformJpaEntity;
 import com.coreflows.campaign.infra.persistence.entity.CollaborationEntities.AgreementJpaEntity;
 import com.coreflows.campaign.infra.persistence.entity.CollaborationEntities.InvitationJpaEntity;
 import com.coreflows.campaign.infra.persistence.entity.CollaborationEntities.MessageJpaEntity;
@@ -51,11 +50,6 @@ final class JpaRepositories {
     interface ContentFormatJpaRepository extends JpaRepository<ContentFormatJpaEntity, UUID> {
 
         List<ContentFormatJpaEntity> findByCampaignIdOrderByCreatedAt(UUID campaignId);
-    }
-
-    interface TargetPlatformJpaRepository extends JpaRepository<TargetPlatformJpaEntity, UUID> {
-
-        List<TargetPlatformJpaEntity> findByCampaignIdOrderByCreatedAt(UUID campaignId);
     }
 
     interface KpiJpaRepository extends JpaRepository<KpiJpaEntity, UUID> {

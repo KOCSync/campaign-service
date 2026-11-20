@@ -116,7 +116,7 @@ public final class Dtos {
                     d.requiredKocQty(), d.paymentModel(), c.getStatus(), d.startDate(), d.endDate(),
                     RequirementResponse.from(c.getRequirement()),
                     c.getContentFormats().stream().map(f -> f.format()).toList(),
-                    c.getTargetPlatforms().stream().map(p -> p.platform()).toList(),
+                    c.getTargetPlatforms(),
                     c.getKpis().stream().map(k -> new KpiResponse(k.id(), k.kpiName(), k.targetValue())).toList(),
                     c.getMilestones().stream().map(m -> new MilestoneResponse(m.id(), m.name(), m.dueDate(),
                             m.weightPercent())).toList(),

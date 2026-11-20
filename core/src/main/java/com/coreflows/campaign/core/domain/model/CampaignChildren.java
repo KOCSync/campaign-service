@@ -18,10 +18,6 @@ public final class CampaignChildren {
                               String brandGuidelines, AuditInfo audit) {
     }
 
-    /** campaign_target_platforms — 1 row = 1 nền tảng mục tiêu. */
-    public record TargetPlatform(UUID id, String platform, AuditInfo audit) {
-    }
-
     /** campaign_content_formats — 1 row = 1 định dạng được duyệt (BR-1.3). */
     public record ContentFormat(UUID id, String format, AuditInfo audit) {
     }

@@ -6,7 +6,6 @@ import com.coreflows.campaign.core.domain.model.CampaignChildren.ContentFormat;
 import com.coreflows.campaign.core.domain.model.CampaignChildren.Kpi;
 import com.coreflows.campaign.core.domain.model.CampaignChildren.Milestone;
 import com.coreflows.campaign.core.domain.model.CampaignChildren.Requirement;
-import com.coreflows.campaign.core.domain.model.CampaignChildren.TargetPlatform;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
@@ -30,12 +29,11 @@ public class Campaign {
     private CampaignStatus status;
     private Requirement requirement;
     private List<ContentFormat> contentFormats;
-    private List<TargetPlatform> targetPlatforms;
     private List<Kpi> kpis;
     private List<Milestone> milestones;
     private final AuditInfo audit;
 private Campaign(UUID id, UUID businessId, CampaignDetails details, CampaignStatus status,
-                     Requirement requirement, List<ContentFormat> contentFormats, List<TargetPlatform> targetPlatforms,
+                     Requirement requirement, List<ContentFormat> contentFormats,
                      List<Kpi> kpis,
                      List<Milestone> milestones, AuditInfo audit) {
         this.id = Objects.requireNonNull(id, "id");
@@ -44,7 +42,6 @@ private Campaign(UUID id, UUID businessId, CampaignDetails details, CampaignStat
         this.status = Objects.requireNonNull(status, "status");
         this.requirement = requirement;
         this.contentFormats = List.copyOf(contentFormats);
-        this.targetPlatforms = List.copyOf(targetPlatforms);
         this.kpis = List.copyOf(kpis);
         this.milestones = List.copyOf(milestones);
         this.audit = audit;
@@ -52,28 +49,20 @@ private Campaign(UUID id, UUID businessId, CampaignDetails details, CampaignStat
 
     /** CF1: Business tạo campaign ở trạng thái nháp. */
     public static Campaign draft(UUID businessId, CampaignDetails details) {
-        List<TargetPlatform> platforms = details.platforms() == null ? List.of()
-                : details.platforms().stream()
-                    .map(p -> new TargetPlatform(UUID.randomUUID(), p.trim().toLowerCase(Locale.ROOT), null))
-                    .toList();
         return new Campaign(UUID.randomUUID(), businessId, details, CampaignStatus.DRAFT, null,
-                List.of(), platforms, List.of(), List.of(), null);
+                List.of(), List.of(), List.of(), null);
     }
 
     /** Dựng lại từ persistence. */
     public static Campaign restore(UUID id, UUID businessId, CampaignDetails details, CampaignStatus status,
-                                   Requirement requirement, List<ContentFormat> contentFormats,
-                                   List<TargetPlatform> targetPlatforms, List<Kpi> kpis,
+                                   Requirement requirement, List<ContentFormat> contentFormats, List<Kpi> kpis,
                                    List<Milestone> milestones, AuditInfo audit) {
-        return new Campaign(id, businessId, details, status, requirement, contentFormats, targetPlatforms, kpis, milestones, audit);
+        return new Campaign(id, businessId, details, status, requirement, contentFormats, kpis, milestones, audit);
     }
 
     public void updateDetails(CampaignDetails newDetails) {
         requireStatus(CampaignStatus.DRAFT);
         this.details = validDetails(newDetails);
-        if (newDetails.platforms() != null) {
-            replaceTargetPlatforms(newDetails.platforms());
-        }
     }
 
     public void changeRequirement(String mandatoryHashtags, String publicationSchedule, String brandGuidelines) {
@@ -128,7 +117,7 @@ private Campaign(UUID id, UUID businessId, CampaignDetails details, CampaignStat
         if (details.paymentModel() == null) missing.add("paymentModel");
         if (details.startDate() == null) missing.add("startDate");
         if (details.endDate() == null) missing.add("endDate");
-        if (targetPlatforms.isEmpty()) missing.add("targetPlatforms");
+        if (details.platforms() == null || details.platforms().isEmpty()) missing.add("targetPlatforms");
         if (contentFormats.isEmpty()) missing.add("contentFormats");
         if (!missing.isEmpty()) {
             throw new DomainRuleViolationException("Campaign is missing required configuration: " + missing);
@@ -232,27 +221,12 @@ private Campaign(UUID id, UUID businessId, CampaignDetails details, CampaignStat
         return contentFormats;
     }
 
+    public List<String> getTargetPlatforms() {
+        return details.platforms();
+    }
+
     public List<Kpi> getKpis() {
         return kpis;
-    }
-
-    public void replaceTargetPlatforms(Collection<String> platforms) {
-        requireStatus(CampaignStatus.DRAFT);
-        Map<String, TargetPlatform> existing = new LinkedHashMap<>();
-        targetPlatforms.forEach(p -> existing.put(p.platform(), p));
-        Map<String, TargetPlatform> result = new LinkedHashMap<>();
-        for (String raw : platforms) {
-            String platform = raw == null ? "" : raw.trim().toLowerCase(Locale.ROOT);
-            if (!platform.isEmpty()) {
-                result.putIfAbsent(platform, existing.getOrDefault(platform,
-                        new TargetPlatform(UUID.randomUUID(), platform, null)));
-            }
-        }
-        this.targetPlatforms = List.copyOf(result.values());
-    }
-
-    public List<TargetPlatform> getTargetPlatforms() {
-        return targetPlatforms;
     }
 
     public List<Milestone> getMilestones() {
