@@ -78,6 +78,8 @@ public final class Repositories {
 
         PageResult<Task> findByKocId(UUID kocId, PageQuery page);
 
+        List<Task> findByWorkspaceIds(List<UUID> workspaceIds);
+
         Task save(Task task);
     }
 

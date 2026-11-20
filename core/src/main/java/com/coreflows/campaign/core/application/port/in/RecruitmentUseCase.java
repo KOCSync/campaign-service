@@ -22,6 +22,9 @@ public interface RecruitmentUseCase {
     /** KOC xem lời mời của mình. */
     PageResult<Invitation> listMine(Actor actor, InvitationStatus status, PageQuery page);
 
+    /** Business/Admin xem lời mời của 1 KOC. */
+    List<Invitation> listByKocId(Actor actor, UUID kocId);
+
     /** KOC đồng ý: kiểm tra còn slot (BR-2.5) rồi tự tạo workspace + điều khoản pending (BR-2.4). */
     Workspace accept(Actor actor, UUID invitationId);
 

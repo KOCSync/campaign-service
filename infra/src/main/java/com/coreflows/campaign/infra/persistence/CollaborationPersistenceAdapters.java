@@ -237,6 +237,11 @@ final class CollaborationPersistenceAdapters {
         }
 
         @Override
+        public List<Task> findByWorkspaceIds(List<UUID> workspaceIds) {
+            return repository.findByWorkspaceIdIn(workspaceIds).stream().map(TaskAdapter::toDomain).toList();
+        }
+
+        @Override
         @Transactional
         public Task save(Task task) {
             TaskJpaEntity e = repository.findById(task.getId())

@@ -35,6 +35,9 @@ public interface CollaborationUseCase {
 
     PageResult<Task> listMyKocTasks(Actor actor, PageQuery page);
 
+    /** B-02: danh sách task OVERDUE của business — lọc theo campaign của business đó. */
+    List<Task> listOverdueTasks(Actor actor);
+
     /** Job hệ thống — số task vừa gắn overdue (BR-5.3). */
     int flagOverdueTasks();
 

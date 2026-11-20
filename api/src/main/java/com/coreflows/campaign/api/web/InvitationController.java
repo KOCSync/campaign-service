@@ -8,9 +8,12 @@ import com.coreflows.campaign.api.web.dto.Dtos.WorkspaceResponse;
 import com.coreflows.campaign.core.application.port.in.CollaborationUseCase;
 import com.coreflows.campaign.core.application.port.in.PageQuery;
 import com.coreflows.campaign.core.application.port.in.RecruitmentUseCase;
+import com.coreflows.campaign.core.domain.model.Invitation;
 import com.coreflows.campaign.core.domain.model.InvitationStatus;
 import com.coreflows.campaign.core.domain.model.Workspace;
 import jakarta.validation.Valid;
+
+import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -47,6 +50,15 @@ public class InvitationController {
                                      @Valid @RequestBody InviteRequest request) {
         return InvitationResponse.from(recruitment.invite(JwtClaims.toActor(jwt), campaignId, request.kocId(),
                 request.responseDeadline()));
+    }
+
+    /** Business/Admin/Moderator xem danh sách lời mời của 1 KOC. */
+    @GetMapping("/invitations")
+    @PreAuthorize("hasAnyRole('BUSINESS', 'ADMIN', 'MODERATOR')")
+    public List<InvitationResponse> listByKocId(@AuthenticationPrincipal Jwt jwt,
+                                                 @RequestParam UUID kocId) {
+        return recruitment.listByKocId(JwtClaims.toActor(jwt), kocId).stream()
+                .map(InvitationResponse::from).toList();
     }
 
     @GetMapping("/campaigns/{campaignId}/invitations")

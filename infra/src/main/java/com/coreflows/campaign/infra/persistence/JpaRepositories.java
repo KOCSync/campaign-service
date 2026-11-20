@@ -116,6 +116,8 @@ final class JpaRepositories {
                         where i.kocId = :kocId and i.status = 'accepted'))
                 """)
         Page<TaskJpaEntity> findByKocId(@Param("kocId") UUID kocId, Pageable pageable);
+
+        List<TaskJpaEntity> findByWorkspaceIdIn(List<UUID> workspaceIds);
     }
 
     interface MessageJpaRepository extends JpaRepository<MessageJpaEntity, UUID> {

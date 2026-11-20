@@ -8,10 +8,10 @@ import com.coreflows.campaign.api.web.dto.Dtos.ReviseTermsRequest;
 import com.coreflows.campaign.api.web.dto.Dtos.TaskRequest;
 import com.coreflows.campaign.api.web.dto.Dtos.TaskResponse;
 import com.coreflows.campaign.api.web.dto.Dtos.WorkspaceResponse;
-import com.coreflows.campaign.core.application.port.in.PageQuery;
 import com.coreflows.campaign.core.application.port.in.CollaborationUseCase;
 import com.coreflows.campaign.core.application.port.in.CollaborationUseCase.TaskAction;
 import com.coreflows.campaign.core.application.port.in.PageQuery;
+import com.coreflows.campaign.core.domain.model.Task;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -92,6 +92,15 @@ public class WorkspaceController {
         return PageResponse.from(
                 collaboration.listMyKocTasks(JwtClaims.toActor(jwt), new PageQuery(page, size))
                         .map(TaskResponse::from));
+    }
+
+    /** B-02: tasks OVERDUE cua business (hoac admin/moderator). */
+    @GetMapping("/tasks")
+    @PreAuthorize("hasAnyRole('BUSINESS', 'ADMIN', 'MODERATOR')")
+    public List<TaskResponse> listTasks(@AuthenticationPrincipal Jwt jwt,
+                                        @RequestParam(required = false) String status) {
+        List<Task> tasks = collaboration.listOverdueTasks(JwtClaims.toActor(jwt));
+        return tasks.stream().map(TaskResponse::from).toList();
     }
 
     @PostMapping("/workspaces/{id}/messages")

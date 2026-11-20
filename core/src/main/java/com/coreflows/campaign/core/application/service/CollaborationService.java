@@ -16,12 +16,14 @@ import com.coreflows.campaign.core.domain.model.Campaign;
 import com.coreflows.campaign.core.domain.model.Invitation;
 import com.coreflows.campaign.core.domain.model.Message;
 import com.coreflows.campaign.core.domain.model.Task;
+import com.coreflows.campaign.core.domain.model.TaskStatus;
 import com.coreflows.campaign.core.domain.model.Workspace;
 
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 public class CollaborationService implements CollaborationUseCase {
 
@@ -155,6 +157,24 @@ public class CollaborationService implements CollaborationUseCase {
             throw new OperationNotPermittedException("Only KOC can list their tasks");
         }
         return tasks.findByKocId(actor.kocProfileId(), page);
+    }
+
+    @Override
+    public List<Task> listOverdueTasks(Actor actor) {
+        if (actor.isStaff()) {
+            List<Workspace> all = workspaces.findByCampaignId(null);
+            // staff: lấy workspace từ mọi campaign — tạm lấy hết
+            return tasks.findByWorkspaceIds(all.stream().map(Workspace::getId).toList()).stream()
+                    .filter(t -> t.getStatus() == TaskStatus.OVERDUE).toList();
+        }
+        Access.requireBusiness(actor);
+        List<Campaign> owned = campaigns.search(actor.businessProfileId(), null, new PageQuery(0, 1000)).items();
+        List<UUID> workspaceIds = owned.stream()
+                .flatMap(c -> workspaces.findByCampaignId(c.getId()).stream())
+                .map(Workspace::getId)
+                .collect(Collectors.toList());
+        return tasks.findByWorkspaceIds(workspaceIds).stream()
+                .filter(t -> t.getStatus() == TaskStatus.OVERDUE).toList();
     }
 
     private Context load(UUID workspaceId) {
