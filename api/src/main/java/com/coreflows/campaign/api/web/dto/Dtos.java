@@ -1,5 +1,6 @@
 package com.coreflows.campaign.api.web.dto;
 
+import com.coreflows.campaign.core.application.port.in.CampaignUseCase.CampaignSummary;
 import com.coreflows.campaign.core.application.port.in.CollaborationUseCase.WorkspaceView;
 import com.coreflows.campaign.core.application.port.in.PageResult;
 import com.coreflows.campaign.core.domain.model.Agreement;
@@ -31,6 +32,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /** Request/response của REST API. created_* / updated_* chỉ trả ra, không bao giờ nhận từ request. */
@@ -191,6 +193,13 @@ public final class Dtos {
 
         public static <T> PageResponse<T> from(PageResult<T> result) {
             return new PageResponse<>(result.items(), result.page(), result.size(), result.totalElements());
+        }
+    }
+
+    public record CampaignSummaryResponse(Map<String, Long> countsByStatus, BigDecimal activeBudget, BigDecimal committedFee) {
+
+        public static CampaignSummaryResponse from(CampaignSummary s) {
+            return new CampaignSummaryResponse(s.countsByStatus(), s.activeBudget(), s.committedFee());
         }
     }
 }

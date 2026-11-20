@@ -23,8 +23,11 @@ import com.coreflows.campaign.core.domain.model.Workspace;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Consumer;
+import java.util.stream.Collectors;
 
 public class CampaignService implements CampaignUseCase {
 
@@ -153,6 +156,25 @@ public class CampaignService implements CampaignUseCase {
             Access.requireOwner(actor, campaign);
         }
         return campaigns.findBudgetChanges(campaignId);
+    }
+
+    @Override
+    public CampaignSummary summary(Actor actor) {
+        Access.requireBusiness(actor);
+        PageResult<Campaign> all = campaigns.search(actor.businessProfileId(), null, new PageQuery(0, 1000));
+        Map<String, Long> countsByStatus = all.items().stream()
+                .collect(Collectors.groupingBy(c -> c.getStatus().code(), Collectors.counting()));
+        BigDecimal activeBudget = all.items().stream()
+                .filter(c -> c.getStatus() == CampaignStatus.READY_TO_RECRUIT || c.getStatus() == CampaignStatus.ACTIVE)
+                .map(c -> c.getDetails().budget())
+                .filter(Objects::nonNull)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal committedFee = all.items().stream()
+                .filter(c -> c.getStatus() == CampaignStatus.ACTIVE)
+                .map(c -> c.getDetails().budget())
+                .filter(Objects::nonNull)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        return new CampaignSummary(countsByStatus, activeBudget, committedFee);
     }
 
     /** Campaign kết thúc → mọi workspace chuyển chỉ đọc (closed / cancelled). */

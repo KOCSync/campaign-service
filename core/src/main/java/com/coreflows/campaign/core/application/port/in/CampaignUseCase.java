@@ -8,6 +8,7 @@ import com.coreflows.campaign.core.domain.model.CampaignStatus;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -50,6 +51,9 @@ public interface CampaignUseCase {
 
     List<BudgetChange> budgetHistory(Actor actor, UUID campaignId);
 
+    /** B-02: số campaign theo trạng thái và ngân sách của business đang đăng nhập. */
+    CampaignSummary summary(Actor actor);
+
     record RequirementCommand(String mandatoryHashtags, String publicationSchedule, String brandGuidelines) {
     }
 
@@ -57,5 +61,8 @@ public interface CampaignUseCase {
     }
 
     record MilestoneCommand(String name, LocalDate dueDate, BigDecimal weightPercent) {
+    }
+
+    record CampaignSummary(Map<String, Long> countsByStatus, BigDecimal activeBudget, BigDecimal committedFee) {
     }
 }

@@ -5,6 +5,7 @@ import com.coreflows.campaign.api.web.dto.Dtos.BudgetChangeRequest;
 import com.coreflows.campaign.api.web.dto.Dtos.BudgetChangeResponse;
 import com.coreflows.campaign.api.web.dto.Dtos.CampaignRequest;
 import com.coreflows.campaign.api.web.dto.Dtos.CampaignResponse;
+import com.coreflows.campaign.api.web.dto.Dtos.CampaignSummaryResponse;
 import com.coreflows.campaign.api.web.dto.Dtos.ContentFormatsRequest;
 import com.coreflows.campaign.api.web.dto.Dtos.KpisRequest;
 import com.coreflows.campaign.api.web.dto.Dtos.MilestonesRequest;
@@ -56,12 +57,19 @@ public class CampaignController {
     @GetMapping
     @PreAuthorize("hasAnyRole('BUSINESS', 'ADMIN', 'MODERATOR')")
     public PageResponse<CampaignResponse> search(@AuthenticationPrincipal Jwt jwt,
-                                                 @RequestParam(required = false) UUID businessId,
-                                                 @RequestParam(required = false) CampaignStatus status,
-                                                 @RequestParam(defaultValue = "0") int page,
-                                                 @RequestParam(defaultValue = "20") int size) {
+                                                  @RequestParam(required = false) UUID businessId,
+                                                  @RequestParam(required = false) CampaignStatus status,
+                                                  @RequestParam(defaultValue = "0") int page,
+                                                  @RequestParam(defaultValue = "20") int size) {
         return PageResponse.from(campaigns.search(JwtClaims.toActor(jwt), businessId, status, new PageQuery(page, size))
                 .map(CampaignResponse::from));
+    }
+
+    /** B-02: số campaign theo trạng thái và ngân sách. PHẢI đặt trước /{id} để summary không bị hiểu là UUID. */
+    @GetMapping("/summary")
+    @PreAuthorize("hasRole('BUSINESS')")
+    public CampaignSummaryResponse summary(@AuthenticationPrincipal Jwt jwt) {
+        return CampaignSummaryResponse.from(campaigns.summary(JwtClaims.toActor(jwt)));
     }
 
     /** Business chủ campaign, KOC được mời, Admin/Moderator. */
