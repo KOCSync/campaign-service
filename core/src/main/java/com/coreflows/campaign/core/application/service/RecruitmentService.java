@@ -94,7 +94,7 @@ public class RecruitmentService implements RecruitmentUseCase {
 
     @Override
     public List<Invitation> listByKocId(Actor actor, UUID kocId) {
-        if (!actor.isStaff() && !actor.isBusinessOf(null)) {
+        if (!actor.isStaff() && actor.role() != UserRole.BUSINESS) {
             throw new OperationNotPermittedException("Only staff or business can view invitations of a KOC");
         }
         return invitations.findByKocId(kocId, null, new PageQuery(0, 100)).items();
