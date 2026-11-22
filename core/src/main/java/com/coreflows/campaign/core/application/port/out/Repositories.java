@@ -12,6 +12,7 @@ import com.coreflows.campaign.core.domain.model.Task;
 import com.coreflows.campaign.core.domain.model.Workspace;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -70,6 +71,9 @@ public final class Repositories {
 
         /** Campaign đã có ít nhất 1 KOC xác nhận điều khoản chưa (BR-10.1). */
         boolean existsConfirmedAgreementForCampaign(UUID campaignId);
+
+        /** FE cần workspaceId + agreementStatus trong danh sách lời mời (K-04 workspace). */
+        List<Workspace> findByInvitationIds(Collection<UUID> invitationIds);
 
         Workspace save(Workspace workspace);
     }

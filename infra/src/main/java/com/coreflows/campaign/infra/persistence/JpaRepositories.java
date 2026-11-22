@@ -89,6 +89,8 @@ final class JpaRepositories {
                 where w.invitationId in (select i.id from InvitationJpaEntity i where i.campaignId = :campaignId)
                 """)
         List<WorkspaceJpaEntity> findByCampaignId(@Param("campaignId") UUID campaignId);
+
+        List<WorkspaceJpaEntity> findByInvitationIdIn(Collection<UUID> invitationIds);
     }
 
     interface AgreementJpaRepository extends JpaRepository<AgreementJpaEntity, UUID> {

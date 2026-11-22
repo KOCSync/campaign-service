@@ -35,6 +35,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -148,6 +149,12 @@ final class CollaborationPersistenceAdapters {
         @Override
         public List<Workspace> findByCampaignId(UUID campaignId) {
             return workspaces.findByCampaignId(campaignId).stream().map(this::toDomain).toList();
+        }
+
+        @Override
+        public List<Workspace> findByInvitationIds(Collection<UUID> invitationIds) {
+            if (invitationIds.isEmpty()) return List.of();
+            return workspaces.findByInvitationIdIn(invitationIds).stream().map(this::toDomain).toList();
         }
 
         @Override

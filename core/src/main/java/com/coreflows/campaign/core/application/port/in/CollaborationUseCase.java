@@ -6,7 +6,9 @@ import com.coreflows.campaign.core.domain.model.Task;
 import com.coreflows.campaign.core.domain.model.Workspace;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -44,6 +46,12 @@ public interface CollaborationUseCase {
 
     /** Job hệ thống — số task vừa gắn overdue (BR-5.3). */
     int flagOverdueTasks();
+
+    /**
+     * Tra workspace theo invitationId — FE cần workspaceId + agreementStatus trong danh sách lời mời (K-04).
+     * Caller đã kiểm quyền các invitation (endpoint KOC/business scope).
+     */
+    Map<UUID, Workspace> findWorkspacesByInvitationIds(Collection<UUID> invitationIds);
 
     /** START/SUBMIT: KOC. REQUEST_REVISION/COMPLETE: Business chủ campaign. */
     enum TaskAction {

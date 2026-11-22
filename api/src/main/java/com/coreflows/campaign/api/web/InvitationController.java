@@ -7,6 +7,7 @@ import com.coreflows.campaign.api.web.dto.Dtos.PageResponse;
 import com.coreflows.campaign.api.web.dto.Dtos.WorkspaceResponse;
 import com.coreflows.campaign.core.application.port.in.CollaborationUseCase;
 import com.coreflows.campaign.core.application.port.in.PageQuery;
+import com.coreflows.campaign.core.application.port.in.PageResult;
 import com.coreflows.campaign.core.application.port.in.RecruitmentUseCase;
 import com.coreflows.campaign.core.domain.model.Invitation;
 import com.coreflows.campaign.core.domain.model.InvitationStatus;
@@ -28,7 +29,9 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 /** CF2 — tuyển KOC. */
 @RestController
@@ -64,19 +67,27 @@ public class InvitationController {
     @GetMapping("/campaigns/{campaignId}/invitations")
     @PreAuthorize("hasAnyRole('BUSINESS', 'ADMIN', 'MODERATOR')")
     public List<InvitationResponse> listByCampaign(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID campaignId) {
-        return recruitment.listByCampaign(JwtClaims.toActor(jwt), campaignId).stream()
-                .map(InvitationResponse::from).toList();
+        var actor = JwtClaims.toActor(jwt);
+        List<Invitation> invs = recruitment.listByCampaign(actor, campaignId);
+        Map<UUID, Workspace> wsMap = collaboration.findWorkspacesByInvitationIds(
+                invs.stream().map(Invitation::getId).toList());
+        return invs.stream()
+                .map(i -> InvitationResponse.from(i, wsMap.get(i.getId())))
+                .toList();
     }
 
-    /** KOC xem lời mời của chính mình. */
+/** KOC xem lời mời của chính mình. */
     @GetMapping("/invitations/me")
     @PreAuthorize("hasRole('KOC')")
     public PageResponse<InvitationResponse> mine(@AuthenticationPrincipal Jwt jwt,
-                                                 @RequestParam(required = false) InvitationStatus status,
-                                                 @RequestParam(defaultValue = "0") int page,
-                                                 @RequestParam(defaultValue = "20") int size) {
-        return PageResponse.from(recruitment.listMine(JwtClaims.toActor(jwt), status, new PageQuery(page, size))
-                .map(InvitationResponse::from));
+                                                  @RequestParam(required = false) InvitationStatus status,
+                                                  @RequestParam(defaultValue = "0") int page,
+                                                  @RequestParam(defaultValue = "20") int size) {
+        var actor = JwtClaims.toActor(jwt);
+        PageResult<Invitation> pageResult = recruitment.listMine(actor, status, new PageQuery(page, size));
+        Map<UUID, Workspace> wsMap = collaboration.findWorkspacesByInvitationIds(
+                pageResult.items().stream().map(Invitation::getId).toList());
+        return PageResponse.from(pageResult.map(i -> InvitationResponse.from(i, wsMap.get(i.getId()))));
     }
 
     /** KOC đồng ý → trả về workspace vừa tạo (điều khoản đang chờ KOC xác nhận). */

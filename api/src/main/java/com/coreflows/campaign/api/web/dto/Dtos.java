@@ -18,6 +18,7 @@ import com.coreflows.campaign.core.domain.model.Message;
 import com.coreflows.campaign.core.domain.model.PaymentModel;
 import com.coreflows.campaign.core.domain.model.Task;
 import com.coreflows.campaign.core.domain.model.TaskStatus;
+import com.coreflows.campaign.core.domain.model.Workspace;
 import com.coreflows.campaign.core.domain.model.WorkspaceStatus;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMax;
@@ -149,11 +150,18 @@ public final class Dtos {
     }
 
     public record InvitationResponse(UUID id, UUID campaignId, UUID kocId, InvitationStatus status, Instant sentAt,
-                                     Instant responseDeadline, Instant respondedAt, Audit audit) {
+                                     Instant responseDeadline, Instant respondedAt, Audit audit,
+                                     UUID workspaceId, AgreementStatus agreementStatus) {
 
         public static InvitationResponse from(Invitation i) {
+            return from(i, null);
+        }
+
+        public static InvitationResponse from(Invitation i, Workspace ws) {
             return new InvitationResponse(i.getId(), i.getCampaignId(), i.getKocId(), i.getStatus(), i.getSentAt(),
-                    i.getResponseDeadline(), i.getRespondedAt(), Audit.from(i.getAudit()));
+                    i.getResponseDeadline(), i.getRespondedAt(), Audit.from(i.getAudit()),
+                    ws == null ? null : ws.getId(),
+                    ws == null ? null : ws.currentAgreement().map(Agreement::status).orElse(null));
         }
     }
 

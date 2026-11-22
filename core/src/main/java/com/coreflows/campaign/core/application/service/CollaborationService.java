@@ -22,11 +22,13 @@ import com.coreflows.campaign.core.domain.model.Workspace;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import java.util.function.Function;
 
 public class CollaborationService implements CollaborationUseCase {
 
@@ -197,6 +199,13 @@ public class CollaborationService implements CollaborationUseCase {
             result.add(enriched);
         }
         return result;
+    }
+
+    @Override
+    public Map<UUID, Workspace> findWorkspacesByInvitationIds(Collection<UUID> invitationIds) {
+        if (invitationIds.isEmpty()) return Map.of();
+        return workspaces.findByInvitationIds(invitationIds).stream()
+                .collect(Collectors.toMap(ws -> ws.getInvitationId(), Function.identity()));
     }
 
     private Context load(UUID workspaceId) {
