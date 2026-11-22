@@ -77,6 +77,14 @@ final class JpaRepositories {
 
         long countByCampaignIdAndStatus(UUID campaignId, String status);
 
+        @Query("""
+                select i.campaignId, count(i) from InvitationJpaEntity i
+                where i.campaignId in :ids and i.status = :status
+                group by i.campaignId
+                """)
+        List<Object[]> countByCampaignIdsAndStatus(@Param("ids") Collection<UUID> ids,
+                                                     @Param("status") String status);
+
         boolean existsByCampaignIdAndKocIdAndStatusIn(UUID campaignId, UUID kocId, Collection<String> statuses);
 
         List<InvitationJpaEntity> findByStatusAndResponseDeadlineLessThanEqual(String status, Instant deadline);

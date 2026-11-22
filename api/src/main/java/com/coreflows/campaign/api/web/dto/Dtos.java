@@ -109,9 +109,9 @@ public final class Dtos {
                                    Integer requiredKocQty, PaymentModel paymentModel, CampaignStatus status,
                                    LocalDate startDate, LocalDate endDate, RequirementResponse requirement,
                                    List<String> contentFormats, List<String> targetPlatforms, List<KpiResponse> kpis,
-                                   List<MilestoneResponse> milestones, Audit audit) {
+                                   List<MilestoneResponse> milestones, int acceptedKocQty, Audit audit) {
 
-        public static CampaignResponse from(Campaign c) {
+        public static CampaignResponse from(Campaign c, int acceptedKocQty) {
             CampaignDetails d = c.getDetails();
             return new CampaignResponse(c.getId(), c.getBusinessId(), d.name(), d.objective(), d.budget(),
                     d.requiredKocQty(), d.paymentModel(), c.getStatus(), d.startDate(), d.endDate(),
@@ -121,6 +121,7 @@ public final class Dtos {
                     c.getKpis().stream().map(k -> new KpiResponse(k.id(), k.kpiName(), k.targetValue())).toList(),
                     c.getMilestones().stream().map(m -> new MilestoneResponse(m.id(), m.name(), m.dueDate(),
                             m.weightPercent())).toList(),
+                    acceptedKocQty,
                     Audit.from(c.getAudit()));
         }
     }

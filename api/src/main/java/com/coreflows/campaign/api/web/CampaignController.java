@@ -16,6 +16,7 @@ import com.coreflows.campaign.core.application.port.in.CampaignUseCase.KpiComman
 import com.coreflows.campaign.core.application.port.in.CampaignUseCase.MilestoneCommand;
 import com.coreflows.campaign.core.application.port.in.CampaignUseCase.RequirementCommand;
 import com.coreflows.campaign.core.application.port.in.PageQuery;
+import com.coreflows.campaign.core.application.service.CampaignService;
 import com.coreflows.campaign.core.domain.model.CampaignStatus;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -33,16 +34,18 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 /** CF1 — Business lên kế hoạch campaign và điều khiển vòng đời (State Machine 1). */
 @RestController
 @RequestMapping("/api/v1/campaigns")
 public class CampaignController {
 
-    private final CampaignUseCase campaigns;
+    private final CampaignService campaigns;
 
-    public CampaignController(CampaignUseCase campaigns) {
+    public CampaignController(CampaignService campaigns) {
         this.campaigns = campaigns;
     }
 
@@ -50,7 +53,8 @@ public class CampaignController {
     @PreAuthorize("hasRole('BUSINESS')")
     @ResponseStatus(HttpStatus.CREATED)
     public CampaignResponse create(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody CampaignRequest request) {
-        return CampaignResponse.from(campaigns.create(JwtClaims.toActor(jwt), request.toDetails()));
+        var c = campaigns.create(JwtClaims.toActor(jwt), request.toDetails());
+        return CampaignResponse.from(c, campaigns.acceptedKocQty(c.getId()));
     }
 
     /** Business: campaign của mình. Admin/Moderator: tất cả, lọc theo businessId. */
@@ -61,8 +65,10 @@ public class CampaignController {
                                                   @RequestParam(required = false) CampaignStatus status,
                                                   @RequestParam(defaultValue = "0") int page,
                                                   @RequestParam(defaultValue = "20") int size) {
-        return PageResponse.from(campaigns.search(JwtClaims.toActor(jwt), businessId, status, new PageQuery(page, size))
-                .map(CampaignResponse::from));
+        var result = campaigns.search(JwtClaims.toActor(jwt), businessId, status, new PageQuery(page, size));
+        List<UUID> ids = result.items().stream().map(c -> c.getId()).toList();
+        Map<UUID, Integer> acceptedCounts = campaigns.acceptedKocQtyMap(ids);
+        return PageResponse.from(result.map(c -> CampaignResponse.from(c, acceptedCounts.getOrDefault(c.getId(), 0))));
     }
 
     /** B-02: số campaign theo trạng thái và ngân sách. PHẢI đặt trước /{id} để summary không bị hiểu là UUID. */
@@ -75,29 +81,33 @@ public class CampaignController {
     /** Business chủ campaign, KOC được mời, Admin/Moderator. */
     @GetMapping("/{id}")
     public CampaignResponse get(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
-        return CampaignResponse.from(campaigns.get(JwtClaims.toActor(jwt), id));
+        var c = campaigns.get(JwtClaims.toActor(jwt), id);
+        return CampaignResponse.from(c, campaigns.acceptedKocQty(c.getId()));
     }
 
     @PutMapping("/{id}")
     @PreAuthorize("hasRole('BUSINESS')")
     public CampaignResponse update(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id,
                                    @Valid @RequestBody CampaignRequest request) {
-        return CampaignResponse.from(campaigns.updateDetails(JwtClaims.toActor(jwt), id, request.toDetails()));
+        var c = campaigns.updateDetails(JwtClaims.toActor(jwt), id, request.toDetails());
+        return CampaignResponse.from(c, campaigns.acceptedKocQty(c.getId()));
     }
 
     @PutMapping("/{id}/requirements")
     @PreAuthorize("hasRole('BUSINESS')")
     public CampaignResponse changeRequirement(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id,
                                               @Valid @RequestBody RequirementRequest request) {
-        return CampaignResponse.from(campaigns.changeRequirement(JwtClaims.toActor(jwt), id, new RequirementCommand(
-                request.mandatoryHashtags(), request.publicationSchedule(), request.brandGuidelines())));
+        var c = campaigns.changeRequirement(JwtClaims.toActor(jwt), id, new RequirementCommand(
+                request.mandatoryHashtags(), request.publicationSchedule(), request.brandGuidelines()));
+        return CampaignResponse.from(c, campaigns.acceptedKocQty(c.getId()));
     }
 
     @PutMapping("/{id}/content-formats")
     @PreAuthorize("hasRole('BUSINESS')")
     public CampaignResponse replaceContentFormats(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id,
                                                   @Valid @RequestBody ContentFormatsRequest request) {
-        return CampaignResponse.from(campaigns.replaceContentFormats(JwtClaims.toActor(jwt), id, request.formats()));
+        var c = campaigns.replaceContentFormats(JwtClaims.toActor(jwt), id, request.formats());
+        return CampaignResponse.from(c, campaigns.acceptedKocQty(c.getId()));
     }
 
     @PutMapping("/{id}/kpis")
@@ -106,7 +116,8 @@ public class CampaignController {
                                         @Valid @RequestBody KpisRequest request) {
         List<KpiCommand> kpis = request.kpis().stream()
                 .map(k -> new KpiCommand(k.kpiName(), k.targetValue())).toList();
-        return CampaignResponse.from(campaigns.replaceKpis(JwtClaims.toActor(jwt), id, kpis));
+        var c = campaigns.replaceKpis(JwtClaims.toActor(jwt), id, kpis);
+        return CampaignResponse.from(c, campaigns.acceptedKocQty(c.getId()));
     }
 
     @PutMapping("/{id}/milestones")
@@ -115,33 +126,38 @@ public class CampaignController {
                                               @Valid @RequestBody MilestonesRequest request) {
         List<MilestoneCommand> milestones = request.milestones().stream()
                 .map(m -> new MilestoneCommand(m.name(), m.dueDate(), m.weightPercent())).toList();
-        return CampaignResponse.from(campaigns.replaceMilestones(JwtClaims.toActor(jwt), id, milestones));
+        var c = campaigns.replaceMilestones(JwtClaims.toActor(jwt), id, milestones);
+        return CampaignResponse.from(c, campaigns.acceptedKocQty(c.getId()));
     }
 
     /** draft → ready_to_recruit. */
     @PostMapping("/{id}/submit")
     @PreAuthorize("hasRole('BUSINESS')")
     public CampaignResponse submit(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
-        return CampaignResponse.from(campaigns.submitForRecruitment(JwtClaims.toActor(jwt), id));
+        var c = campaigns.submitForRecruitment(JwtClaims.toActor(jwt), id);
+        return CampaignResponse.from(c, campaigns.acceptedKocQty(c.getId()));
     }
 
     /** ready_to_recruit → active. */
     @PostMapping("/{id}/activate")
     @PreAuthorize("hasRole('BUSINESS')")
     public CampaignResponse activate(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
-        return CampaignResponse.from(campaigns.activate(JwtClaims.toActor(jwt), id));
+        var c = campaigns.activate(JwtClaims.toActor(jwt), id);
+        return CampaignResponse.from(c, campaigns.acceptedKocQty(c.getId()));
     }
 
     @PostMapping("/{id}/complete")
     @PreAuthorize("hasRole('BUSINESS')")
     public CampaignResponse complete(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
-        return CampaignResponse.from(campaigns.complete(JwtClaims.toActor(jwt), id));
+        var c = campaigns.complete(JwtClaims.toActor(jwt), id);
+        return CampaignResponse.from(c, campaigns.acceptedKocQty(c.getId()));
     }
 
     @PostMapping("/{id}/cancel")
     @PreAuthorize("hasRole('BUSINESS')")
     public CampaignResponse cancel(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
-        return CampaignResponse.from(campaigns.cancel(JwtClaims.toActor(jwt), id));
+        var c = campaigns.cancel(JwtClaims.toActor(jwt), id);
+        return CampaignResponse.from(c, campaigns.acceptedKocQty(c.getId()));
     }
 
     /** BR-1.4: đổi ngân sách campaign đang active, bắt buộc có lý do. */
@@ -155,7 +171,7 @@ public class CampaignController {
     }
 
     @GetMapping("/{id}/budget-changes")
-    @PreAuthorize("hasAnyRole('BUSINESS', 'ADMIN', 'MODERATOR')")
+    @PreAuthorize("hasRole('BUSINESS', 'ADMIN', 'MODERATOR')")
     public List<BudgetChangeResponse> budgetHistory(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
         return campaigns.budgetHistory(JwtClaims.toActor(jwt), id).stream().map(BudgetChangeResponse::from).toList();
     }

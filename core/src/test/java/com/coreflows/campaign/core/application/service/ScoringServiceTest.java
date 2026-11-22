@@ -32,6 +32,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -249,6 +250,11 @@ class ScoringServiceTest {
         @Override
         public long countByCampaignIdAndStatus(UUID campaignId, InvitationStatus status) {
             return 0;
+        }
+
+        @Override
+        public Map<UUID, Long> countAcceptedByCampaignIds(Collection<UUID> campaignIds) {
+            return Map.of();
         }
 
         @Override

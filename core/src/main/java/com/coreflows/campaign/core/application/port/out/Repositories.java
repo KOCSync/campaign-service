@@ -14,6 +14,7 @@ import com.coreflows.campaign.core.domain.model.Workspace;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -51,6 +52,9 @@ public final class Repositories {
         PageResult<Invitation> findByKocId(UUID kocId, InvitationStatus status, PageQuery page);
 
         long countByCampaignIdAndStatus(UUID campaignId, InvitationStatus status);
+
+        /** Bulk count của nhiều campaign — dùng cho list CampaignResponse (tránh N+1). */
+        Map<UUID, Long> countAcceptedByCampaignIds(Collection<UUID> campaignIds);
 
         /** Có lời mời pending/accepted cho cặp campaign + KOC chưa. */
         boolean existsOpen(UUID campaignId, UUID kocId);

@@ -89,6 +89,15 @@ final class CollaborationPersistenceAdapters {
         }
 
         @Override
+        public Map<UUID, Long> countAcceptedByCampaignIds(Collection<UUID> campaignIds) {
+            String status = InvitationStatus.ACCEPTED.code();
+            return repository.countByCampaignIdsAndStatus(campaignIds, status).stream()
+                    .collect(Collectors.toMap(
+                            row -> (UUID) row[0],
+                            row -> (Long) row[1]));
+        }
+
+        @Override
         public boolean existsOpen(UUID campaignId, UUID kocId) {
             return repository.existsByCampaignIdAndKocIdAndStatusIn(campaignId, kocId, OPEN);
         }

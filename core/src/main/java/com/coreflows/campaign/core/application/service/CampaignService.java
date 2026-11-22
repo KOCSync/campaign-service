@@ -19,11 +19,13 @@ import com.coreflows.campaign.core.domain.model.CampaignChildren.Milestone;
 import com.coreflows.campaign.core.domain.model.CampaignDetails;
 import com.coreflows.campaign.core.domain.model.CampaignStatus;
 import com.coreflows.campaign.core.domain.model.Invitation;
+import com.coreflows.campaign.core.domain.model.InvitationStatus;
 import com.coreflows.campaign.core.domain.model.UserRole;
 import com.coreflows.campaign.core.domain.model.Workspace;
 
 import java.time.Clock;
 import java.math.BigDecimal;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -77,6 +79,21 @@ public class CampaignService implements CampaignUseCase {
             throw new OperationNotPermittedException("Not allowed to view this campaign");
         }
         return campaign;
+    }
+
+    /** Helper cho controller: đếm accepted KOC của một campaign. */
+    public int acceptedKocQty(UUID campaignId) {
+        return (int) invitations.countByCampaignIdAndStatus(campaignId, InvitationStatus.ACCEPTED);
+    }
+
+    /** Helper cho controller: đếm accepted KOC của nhiều campaign cùng lúc. */
+    public Map<UUID, Integer> acceptedKocQtyMap(Collection<UUID> campaignIds) {
+        Map<UUID, Long> raw = invitations.countAcceptedByCampaignIds(campaignIds);
+        Map<UUID, Integer> result = new java.util.HashMap<>(raw.size());
+        for (java.util.Map.Entry<UUID, Long> e : raw.entrySet()) {
+            result.put(e.getKey(), e.getValue().intValue());
+        }
+        return result;
     }
 
     @Override
