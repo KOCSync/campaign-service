@@ -143,6 +143,9 @@ private Campaign(UUID id, UUID businessId, CampaignDetails details, CampaignStat
         if (isFinished()) {
             throw new DomainRuleViolationException("Campaign is already " + status.code());
         }
+        if (status == CampaignStatus.ACTIVE) {
+            throw new DomainRuleViolationException("Cannot cancel an active campaign with KOC already onboarded");
+        }
         this.status = CampaignStatus.CANCELLED;
     }
 
