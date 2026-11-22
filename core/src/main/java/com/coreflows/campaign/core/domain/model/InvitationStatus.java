@@ -7,7 +7,8 @@ public enum InvitationStatus {
     PENDING("pending"),
     ACCEPTED("accepted"),
     DECLINED("declined"),
-    EXPIRED("expired");
+    EXPIRED("expired"),
+    CANCELLED("cancelled");
 
     private final String code;
 

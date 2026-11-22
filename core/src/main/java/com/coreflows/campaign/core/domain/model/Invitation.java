@@ -68,6 +68,14 @@ public class Invitation {
         return true;
     }
 
+    /** Campaign bị huỷ: chuyển PENDING/ACCEPTED → CANCELLED. */
+    public void cancel() {
+        if (status == InvitationStatus.PENDING || status == InvitationStatus.ACCEPTED) {
+            this.status = InvitationStatus.CANCELLED;
+            this.respondedAt = Instant.now();
+        }
+    }
+
     private void requireAnswerable(Instant now) {
         if (status != InvitationStatus.PENDING) {
             throw new DomainRuleViolationException("Invitation is already " + status.code());

@@ -33,8 +33,8 @@ public class UseCaseConfig {
     @Bean
     CampaignService campaignService(CampaignRepositoryPort campaigns, InvitationRepositoryPort invitations,
                                     WorkspaceRepositoryPort workspaces, TransactionPort tx,
-                                    BusinessReviewPort businessReview) {
-        return new CampaignService(campaigns, invitations, workspaces, tx, businessReview);
+                                    BusinessReviewPort businessReview, Clock clock) {
+        return new CampaignService(campaigns, invitations, workspaces, tx, clock, businessReview);
     }
 
     @Bean

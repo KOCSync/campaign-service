@@ -18,9 +18,11 @@ import com.coreflows.campaign.core.domain.model.CampaignChildren.Kpi;
 import com.coreflows.campaign.core.domain.model.CampaignChildren.Milestone;
 import com.coreflows.campaign.core.domain.model.CampaignDetails;
 import com.coreflows.campaign.core.domain.model.CampaignStatus;
+import com.coreflows.campaign.core.domain.model.Invitation;
 import com.coreflows.campaign.core.domain.model.UserRole;
 import com.coreflows.campaign.core.domain.model.Workspace;
 
+import java.time.Clock;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
@@ -37,20 +39,22 @@ public class CampaignService implements CampaignUseCase {
     private final InvitationRepositoryPort invitations;
     private final WorkspaceRepositoryPort workspaces;
     private final TransactionPort tx;
+    private final Clock clock;
 
     public CampaignService(CampaignRepositoryPort campaigns, InvitationRepositoryPort invitations,
-                           WorkspaceRepositoryPort workspaces, TransactionPort tx) {
-        this(campaigns, invitations, workspaces, tx, BusinessReviewPort.ALLOW_ALL);
+                           WorkspaceRepositoryPort workspaces, TransactionPort tx, Clock clock) {
+        this(campaigns, invitations, workspaces, tx, clock, BusinessReviewPort.ALLOW_ALL);
     }
 
     public CampaignService(CampaignRepositoryPort campaigns, InvitationRepositoryPort invitations,
-                           WorkspaceRepositoryPort workspaces, TransactionPort tx,
+                           WorkspaceRepositoryPort workspaces, TransactionPort tx, Clock clock,
                            BusinessReviewPort businessReview) {
         this.businessReview = businessReview;
         this.campaigns = campaigns;
         this.invitations = invitations;
         this.workspaces = workspaces;
         this.tx = tx;
+        this.clock = clock;
     }
 
     @Override
@@ -135,7 +139,20 @@ public class CampaignService implements CampaignUseCase {
 
     @Override
     public Campaign cancel(Actor actor, UUID campaignId) {
-        return finish(actor, campaignId, true);
+        return tx.inTransaction(() -> {
+            Campaign campaign = loadForUpdate(campaignId);
+            Access.requireOwner(actor, campaign);
+            campaign.cancel();
+            for (Invitation inv : invitations.findByCampaignId(campaignId)) {
+                inv.cancel();
+                invitations.save(inv);
+            }
+            for (Workspace workspace : workspaces.findByCampaignId(campaignId)) {
+                workspace.close(true);
+                workspaces.save(workspace);
+            }
+            return campaigns.save(campaign);
+        });
     }
 
     @Override
