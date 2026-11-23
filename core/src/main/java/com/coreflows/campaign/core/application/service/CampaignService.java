@@ -159,6 +159,11 @@ public class CampaignService implements CampaignUseCase {
         return tx.inTransaction(() -> {
             Campaign campaign = loadForUpdate(campaignId);
             Access.requireOwner(actor, campaign);
+            long accepted = invitations.countByCampaignIdAndStatus(campaignId, InvitationStatus.ACCEPTED);
+            if (accepted >= campaign.getDetails().requiredKocQty()) {
+                throw new DomainRuleViolationException(
+                        "Cannot cancel campaign: already reached required KOC quota");
+            }
             campaign.cancel();
             for (Invitation inv : invitations.findByCampaignId(campaignId)) {
                 inv.cancel();
