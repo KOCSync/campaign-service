@@ -157,11 +157,19 @@ public class CollaborationService implements CollaborationUseCase {
     }
 
     @Override
-    public PageResult<Task> listMyKocTasks(Actor actor, PageQuery page) {
+    public PageResult<TaskWithContext> listMyKocTasks(Actor actor, PageQuery page) {
         if (actor.kocProfileId() == null) {
             throw new OperationNotPermittedException("Only KOC can list their tasks");
         }
-        return tasks.findByKocId(actor.kocProfileId(), page);
+        // N+1: mỗi task → workspace → invitation → campaign. Backlog: batch join.
+        PageResult<Task> result = tasks.findByKocId(actor.kocProfileId(), page);
+        List<TaskWithContext> enriched = result.items()
+                .stream().map(task -> {
+                    Context ctx = load(task.getWorkspaceId());
+                    return new TaskWithContext(task, ctx.campaign().getId(),
+                            ctx.campaign().getDetails().name());
+                }).toList();
+        return new PageResult<>(enriched, result.page(), result.size(), result.totalElements());
     }
 
     @Override

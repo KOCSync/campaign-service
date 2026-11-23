@@ -35,7 +35,7 @@ public interface CollaborationUseCase {
 
     PageResult<Message> listMessages(Actor actor, UUID workspaceId, PageQuery page);
 
-    PageResult<Task> listMyKocTasks(Actor actor, PageQuery page);
+    PageResult<TaskWithContext> listMyKocTasks(Actor actor, PageQuery page);
 
     /**
      * B-02: danh sách task OVERDUE của business — kèm context chiến dịch

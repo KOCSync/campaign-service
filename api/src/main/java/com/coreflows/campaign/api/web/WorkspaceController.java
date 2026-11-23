@@ -83,15 +83,15 @@ public class WorkspaceController {
         return TaskResponse.from(collaboration.changeTaskStatus(JwtClaims.toActor(jwt), id, taskAction));
     }
 
-    /** KOC: danh sách task của họ trên mọi workspace đang hoạt động. */
+/** KOC: danh sách task của họ trên mọi workspace đang hoạt động — kèm campaignId/campaignName. */
     @GetMapping("/tasks/mine")
     @PreAuthorize("hasRole('KOC')")
-    public PageResponse<TaskResponse> listMyKocTasks(@AuthenticationPrincipal Jwt jwt,
-                                                      @RequestParam(defaultValue = "0") int page,
-                                                      @RequestParam(defaultValue = "10") int size) {
+    public PageResponse<TaskWithCampaignResponse> listMyKocTasks(@AuthenticationPrincipal Jwt jwt,
+                                                                   @RequestParam(defaultValue = "0") int page,
+                                                                   @RequestParam(defaultValue = "10") int size) {
         return PageResponse.from(
                 collaboration.listMyKocTasks(JwtClaims.toActor(jwt), new PageQuery(page, size))
-                        .map(TaskResponse::from));
+                        .map(TaskWithCampaignResponse::from));
     }
 
     /** B-02: tasks OVERDUE cua business (hoac admin/moderator) — kèm campaignId/campaignName. */
