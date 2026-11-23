@@ -90,7 +90,8 @@ public final class Dtos {
     public record ReviseTermsRequest(@NotBlank @Size(max = 50) String termsVersion) {
     }
 
-    public record TaskRequest(@NotBlank @Size(max = 255) String title, String description, Instant deadline) {
+    public record TaskRequest(@NotBlank @Size(max = 255) String title, String description,
+                                 @NotNull Instant deadline) {
     }
 
     public record MessageRequest(@NotBlank String message) {
