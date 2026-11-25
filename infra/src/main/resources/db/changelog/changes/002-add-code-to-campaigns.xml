@@ -16,8 +16,14 @@
         </sql>
 
         <sql>
-            UPDATE campaigns SET code = 'CPN' || lpad((row_number() OVER (ORDER BY created_at))::text, 6, '0')
-            WHERE code IS NULL;
+            UPDATE campaigns
+            SET code = sub.code
+            FROM (
+              SELECT id, 'CPN' || lpad(row_number() OVER (ORDER BY created_at)::text, 6, '0') AS code
+              FROM campaigns
+              WHERE code IS NULL
+            ) sub
+            WHERE campaigns.id = sub.id;
         </sql>
 
         <sql>
