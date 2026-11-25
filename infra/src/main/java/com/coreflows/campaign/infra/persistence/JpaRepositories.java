@@ -39,6 +39,8 @@ final class JpaRepositories {
         @Query("select c from CampaignJpaEntity c where c.id = :id")
         Optional<CampaignJpaEntity> findByIdForUpdate(@Param("id") UUID id);
 
+        List<CampaignJpaEntity> findByBusinessId(UUID businessId);
+
         boolean existsByCode(String code);
     }
     interface RequirementJpaRepository extends JpaRepository<RequirementJpaEntity, UUID> {

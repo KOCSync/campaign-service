@@ -49,7 +49,7 @@ class ScoringServiceTest {
     private static final Instant NOW = Instant.parse("2026-11-20T08:00:00Z");
 
     private final UUID businessId = UUID.randomUUID();
-    private final Campaign campaign = Campaign.draft(businessId, new CampaignDetails("Kem chống nắng", "Bán hàng",
+    private final Campaign campaign = Campaign.draft(businessId, "CPNTEST", new CampaignDetails("Kem chống nắng", "Bán hàng",
             new BigDecimal("50000000"), 5, PaymentModel.FIXED, LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 31), List.of("tiktok")));
     private final Actor owner = new Actor(UUID.randomUUID(), UserRole.BUSINESS, businessId, null);
     private final Actor otherBusiness = new Actor(UUID.randomUUID(), UserRole.BUSINESS, UUID.randomUUID(), null);
@@ -314,6 +314,11 @@ class ScoringServiceTest {
         @Override
         public List<BudgetChange> findBudgetChanges(UUID campaignId) {
             return List.of();
+        }
+
+        @Override
+        public boolean existsByCode(String code) {
+            return false;
         }
     }
 }

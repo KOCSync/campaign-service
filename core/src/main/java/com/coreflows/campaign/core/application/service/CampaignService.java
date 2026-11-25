@@ -63,10 +63,10 @@ public class CampaignService implements CampaignUseCase {
     @Override
     public Campaign create(Actor actor, CampaignDetails details) {
         Access.requireBusiness(actor);
-        // FC5 Business Review: h? so công ty chua du?c Admin duy?t thì chua t?o du?c campaign
+        // FC5 Business Review: ho so cong ty chua duoc Admin duyet thi chua tao duoc campaign
         if (!businessReview.isApproved(actor.businessProfileId())) {
             throw new DomainRuleViolationException(
-                    "Business profile is not approved yet — campaigns can be created after admin approval");
+                    "Business profile is not approved yet - campaigns can be created after admin approval");
         }
         String code = CampaignCodeGenerator.generate(c -> campaigns.existsByCode(c));
         return campaigns.save(Campaign.draft(actor.businessProfileId(), code, details));

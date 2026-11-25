@@ -205,7 +205,10 @@ CampaignPersistenceAdapter(CampaignJpaRepository campaigns, RequirementJpaReposi
                 .toList();
         CampaignDetails details = new CampaignDetails(e.getName(), e.getObjective(), e.getBudget(),
                 e.getRequiredKocQty(), e.getPaymentModel() == null ? null : PaymentModel.fromCode(e.getPaymentModel()),
-                contentFormats, kpiList, milestoneList, e.toAuditInfo());
+                e.getStartDate(), e.getEndDate(), toPlatforms(e.getTargetPlatforms()));
+        return Campaign.restore(e.getId(), e.getCode(), e.getBusinessId(), details,
+                CampaignStatus.fromCode(e.getStatus()), requirement, contentFormats, kpiList, milestoneList,
+                e.toAuditInfo());
     }
 
     private BudgetChange toDomain(BudgetChangeJpaEntity e) {
