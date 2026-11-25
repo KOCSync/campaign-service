@@ -35,7 +35,7 @@ class DomainTest {
 
     @Test
     void submitRequiresConfigAndAtLeastOneFormat() {
-        Campaign campaign = Campaign.draft(UUID.randomUUID(), fullDetails());
+        Campaign campaign = Campaign.draft(UUID.randomUUID(), "CPNTEST", fullDetails());
 
         assertThatThrownBy(campaign::submitForRecruitment)
                 .isInstanceOf(DomainRuleViolationException.class)
@@ -52,7 +52,7 @@ class DomainTest {
 
     @Test
     void activateNeedsOfficialKocAndBudgetIsLockedAfterwards() {
-        Campaign campaign = Campaign.draft(UUID.randomUUID(), fullDetails());
+        Campaign campaign = Campaign.draft(UUID.randomUUID(), "CPNTEST", fullDetails());
         campaign.replaceContentFormats(List.of("video"));
         campaign.submitForRecruitment();
 
@@ -68,7 +68,7 @@ class DomainTest {
 
     @Test
     void milestoneWeightsMustNotExceed100() {
-        Campaign campaign = Campaign.draft(UUID.randomUUID(), fullDetails());
+        Campaign campaign = Campaign.draft(UUID.randomUUID(), "CPNTEST", fullDetails());
 
         assertThatThrownBy(() -> campaign.replaceMilestones(List.of(
                 new Milestone(UUID.randomUUID(), "Đợt 1", null, new BigDecimal("60"), null),

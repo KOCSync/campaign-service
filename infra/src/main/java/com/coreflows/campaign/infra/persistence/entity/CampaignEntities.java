@@ -14,8 +14,8 @@ import java.time.LocalDate;
 import java.util.UUID;
 
 /**
- * Bảng của aggregate campaign — schema: database-migration/changelog/campaign/.
- * Không khai quan hệ JPA (@OneToMany...): adapter tự load/ghi theo campaign_id cho dễ kiểm soát.
+ * Bang cua aggregate campaign -- schema: database-migration/changelog/campaign/.
+ * Khong khai quan he JPA (@OneToMany...): adapter tu load/ghi theo campaign_id cho de kiem soat.
  */
 public final class CampaignEntities {
 
@@ -31,6 +31,9 @@ public final class CampaignEntities {
 
         @Id
         private UUID id;
+
+        @Column(name = "code", nullable = false, unique = true)
+        private String code;
 
         @Column(name = "business_id", nullable = false, updatable = false)
         private UUID businessId;

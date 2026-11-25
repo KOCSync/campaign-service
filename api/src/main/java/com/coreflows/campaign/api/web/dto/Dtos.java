@@ -106,7 +106,7 @@ public final class Dtos {
         }
     }
 
-    public record CampaignResponse(UUID id, UUID businessId, String name, String objective, BigDecimal budget,
+    public record CampaignResponse(UUID id, String code, UUID businessId, String name, String objective, BigDecimal budget,
                                    Integer requiredKocQty, PaymentModel paymentModel, CampaignStatus status,
                                    LocalDate startDate, LocalDate endDate, RequirementResponse requirement,
                                    List<String> contentFormats, List<String> targetPlatforms, List<KpiResponse> kpis,
@@ -114,7 +114,7 @@ public final class Dtos {
 
         public static CampaignResponse from(Campaign c, int acceptedKocQty) {
             CampaignDetails d = c.getDetails();
-            return new CampaignResponse(c.getId(), c.getBusinessId(), d.name(), d.objective(), d.budget(),
+            return new CampaignResponse(c.getId(), c.getCode(), c.getBusinessId(), d.name(), d.objective(), d.budget(),
                     d.requiredKocQty(), d.paymentModel(), c.getStatus(), d.startDate(), d.endDate(),
                     RequirementResponse.from(c.getRequirement()),
                     c.getContentFormats().stream().map(f -> f.format()).toList(),

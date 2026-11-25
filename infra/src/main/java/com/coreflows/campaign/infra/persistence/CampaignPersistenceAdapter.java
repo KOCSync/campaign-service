@@ -108,6 +108,7 @@ CampaignPersistenceAdapter(CampaignJpaRepository campaigns, RequirementJpaReposi
         UUID id = campaign.getId();
         CampaignJpaEntity e = campaigns.findById(id).orElseGet(() -> new CampaignJpaEntity(id, campaign.getBusinessId()));
         CampaignDetails d = campaign.getDetails();
+        e.setCode(campaign.getCode());
         e.setName(d.name());
         e.setObjective(d.objective());
         e.setBudget(d.budget());
@@ -159,6 +160,11 @@ CampaignPersistenceAdapter(CampaignJpaRepository campaigns, RequirementJpaReposi
     }
 
     @Override
+    public boolean existsByCode(String code) {
+        return campaigns.existsByCode(code);
+    }
+
+    @Override
     public List<BudgetChange> findBudgetChanges(UUID campaignId) {
         return budgetChanges.findByCampaignIdOrderByCreatedAt(campaignId).stream().map(this::toDomain).toList();
     }
@@ -199,8 +205,6 @@ CampaignPersistenceAdapter(CampaignJpaRepository campaigns, RequirementJpaReposi
                 .toList();
         CampaignDetails details = new CampaignDetails(e.getName(), e.getObjective(), e.getBudget(),
                 e.getRequiredKocQty(), e.getPaymentModel() == null ? null : PaymentModel.fromCode(e.getPaymentModel()),
-                e.getStartDate(), e.getEndDate(), toPlatforms(e.getTargetPlatforms()));
-        return Campaign.restore(id, e.getBusinessId(), details, CampaignStatus.fromCode(e.getStatus()), requirement,
                 contentFormats, kpiList, milestoneList, e.toAuditInfo());
     }
 

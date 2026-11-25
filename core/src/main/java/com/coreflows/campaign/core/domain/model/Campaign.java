@@ -18,12 +18,13 @@ import java.util.Objects;
 import java.util.UUID;
 
 /**
- * Aggregate root của campaign-service: campaign + cấu hình con (requirements, formats, KPI, milestones).
- * State Machine 1: draft → ready_to_recruit → active → completed; huỷ được khi chưa kết thúc.
+ * Aggregate root cua campaign-service: campaign + cau hinh con (requirements, formats, KPI, milestones).
+ * State Machine 1: draft -> ready_to_recruit -> active -> completed; huy duoc khi chua ket thuc.
  */
 public class Campaign {
 
     private final UUID id;
+    private final String code;
     private final UUID businessId;
     private CampaignDetails details;
     private CampaignStatus status;
@@ -32,11 +33,12 @@ public class Campaign {
     private List<Kpi> kpis;
     private List<Milestone> milestones;
     private final AuditInfo audit;
-private Campaign(UUID id, UUID businessId, CampaignDetails details, CampaignStatus status,
-                     Requirement requirement, List<ContentFormat> contentFormats,
-                     List<Kpi> kpis,
+
+    private Campaign(UUID id, String code, UUID businessId, CampaignDetails details, CampaignStatus status,
+                     Requirement requirement, List<ContentFormat> contentFormats, List<Kpi> kpis,
                      List<Milestone> milestones, AuditInfo audit) {
         this.id = Objects.requireNonNull(id, "id");
+        this.code = Objects.requireNonNull(code, "code");
         this.businessId = Objects.requireNonNull(businessId, "businessId");
         this.details = validDetails(details);
         this.status = Objects.requireNonNull(status, "status");
@@ -47,17 +49,17 @@ private Campaign(UUID id, UUID businessId, CampaignDetails details, CampaignStat
         this.audit = audit;
     }
 
-    /** CF1: Business tạo campaign ở trạng thái nháp. */
-    public static Campaign draft(UUID businessId, CampaignDetails details) {
-        return new Campaign(UUID.randomUUID(), businessId, details, CampaignStatus.DRAFT, null,
+    /** CF1: Business tao campaign o trang thai nhap. */
+    public static Campaign draft(UUID businessId, String code, CampaignDetails details) {
+        return new Campaign(UUID.randomUUID(), code, businessId, details, CampaignStatus.DRAFT, null,
                 List.of(), List.of(), List.of(), null);
     }
 
-    /** Dựng lại từ persistence. */
-    public static Campaign restore(UUID id, UUID businessId, CampaignDetails details, CampaignStatus status,
+    /** Dung lai tu persistence. */
+    public static Campaign restore(UUID id, String code, UUID businessId, CampaignDetails details, CampaignStatus status,
                                    Requirement requirement, List<ContentFormat> contentFormats, List<Kpi> kpis,
                                    List<Milestone> milestones, AuditInfo audit) {
-        return new Campaign(id, businessId, details, status, requirement, contentFormats, kpis, milestones, audit);
+        return new Campaign(id, code, businessId, details, status, requirement, contentFormats, kpis, milestones, audit);
     }
 
     public void updateDetails(CampaignDetails newDetails) {
@@ -73,7 +75,7 @@ private Campaign(UUID id, UUID businessId, CampaignDetails details, CampaignStat
                         requirement.audit());
     }
 
-    /** Giữ nguyên row của định dạng đã có (unique campaign_id + format), chỉ thêm/bớt phần khác. */
+    /** Giu nguyen row cua dinh dang da co (unique campaign_id + format), chi them/bot phan khac. */
     public void replaceContentFormats(Collection<String> formats) {
         requireStatus(CampaignStatus.DRAFT);
         Map<String, ContentFormat> existing = new LinkedHashMap<>();
@@ -94,7 +96,7 @@ private Campaign(UUID id, UUID businessId, CampaignDetails details, CampaignStat
         this.kpis = List.copyOf(newKpis);
     }
 
-    /** Tổng tỷ trọng các mốc không vượt 100% (BR-7.1). */
+    /** Tong ty trong cac moc khong vuot 100% (BR-7.1). */
     public void replaceMilestones(List<Milestone> newMilestones) {
         requireStatus(CampaignStatus.DRAFT);
         BigDecimal total = newMilestones.stream()
@@ -107,7 +109,7 @@ private Campaign(UUID id, UUID businessId, CampaignDetails details, CampaignStat
         this.milestones = List.copyOf(newMilestones);
     }
 
-    /** CF1: đủ cấu hình bắt buộc + ít nhất 1 định dạng nội dung mới sang tuyển KOC (BR-1.2, BR-1.3). */
+    /** CF1: du cau hinh bat buoc + it nhat 1 dinh dang noi dung moi sang tuyen KOC (BR-1.2, BR-1.3). */
     public void submitForRecruitment() {
         requireStatus(CampaignStatus.DRAFT);
         List<String> missing = new ArrayList<>();
@@ -125,7 +127,7 @@ private Campaign(UUID id, UUID businessId, CampaignDetails details, CampaignStat
         this.status = CampaignStatus.READY_TO_RECRUIT;
     }
 
-    /** Chạy campaign khi đã có ít nhất 1 KOC chính thức — đã xác nhận điều khoản (BR-10.1). */
+    /** Chay campaign khi da co it nhat 1 KOC chinh thuc -- da xac nhan dieu khoan (BR-10.1). */
     public void activate(boolean hasOfficialKoc) {
         requireStatus(CampaignStatus.READY_TO_RECRUIT);
         if (!hasOfficialKoc) {
@@ -149,7 +151,7 @@ private Campaign(UUID id, UUID businessId, CampaignDetails details, CampaignStat
         this.status = CampaignStatus.CANCELLED;
     }
 
-    /** BR-1.4: ngân sách khoá khi active, chỉ đổi qua đây và luôn kèm log. */
+    /** BR-1.4: ngan sach khoa khi active, chi doi qua day va luon kem log. */
     public BudgetChange changeBudget(BigDecimal newBudget, String reason) {
         requireStatus(CampaignStatus.ACTIVE);
         if (newBudget == null || newBudget.signum() < 0) {
@@ -163,7 +165,7 @@ private Campaign(UUID id, UUID businessId, CampaignDetails details, CampaignStat
         return new BudgetChange(UUID.randomUUID(), id, old, newBudget, reason.trim(), null);
     }
 
-    /** Mời KOC được khi đã chốt cấu hình và campaign chưa kết thúc. */
+    /** Moi KOC duoc khi da chot cau hinh va campaign chua ket thuc. */
     public boolean isRecruiting() {
         return status == CampaignStatus.READY_TO_RECRUIT || status == CampaignStatus.ACTIVE;
     }
@@ -202,6 +204,10 @@ private Campaign(UUID id, UUID businessId, CampaignDetails details, CampaignStat
 
     public UUID getId() {
         return id;
+    }
+
+    public String getCode() {
+        return code;
     }
 
     public UUID getBusinessId() {

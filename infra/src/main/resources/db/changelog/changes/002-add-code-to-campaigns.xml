@@ -1,0 +1,35 @@
+﻿<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+            https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <changeSet id="002-add-code-to-campaigns" author="campaign-service">
+        <preConditions onFail="MARK_RAN">
+            <not><columnExists tableName="campaigns" columnName="code"/></not>
+        </preConditions>
+        <comment>Them ma code unique (CPN + 6 so) cho campaign.</comment>
+
+        <sql>
+            ALTER TABLE campaigns ADD COLUMN code VARCHAR(9);
+        </sql>
+
+        <sql>
+            UPDATE campaigns SET code = 'CPN' || lpad((row_number() OVER (ORDER BY created_at))::text, 6, '0')
+            WHERE code IS NULL;
+        </sql>
+
+        <sql>
+            ALTER TABLE campaigns ALTER COLUMN code SET NOT NULL;
+        </sql>
+
+        <sql>
+            CREATE UNIQUE INDEX uk_campaigns_code ON campaigns (code);
+        </sql>
+
+        <rollback>
+            <sql>ALTER TABLE campaigns DROP COLUMN code;</sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

@@ -22,6 +22,7 @@ import com.coreflows.campaign.core.domain.model.Invitation;
 import com.coreflows.campaign.core.domain.model.InvitationStatus;
 import com.coreflows.campaign.core.domain.model.UserRole;
 import com.coreflows.campaign.core.domain.model.Workspace;
+import com.coreflows.campaign.core.domain.model.CampaignCodeGenerator;
 
 import java.time.Clock;
 import java.math.BigDecimal;
@@ -62,14 +63,14 @@ public class CampaignService implements CampaignUseCase {
     @Override
     public Campaign create(Actor actor, CampaignDetails details) {
         Access.requireBusiness(actor);
-        // FC5 Business Review: hồ sơ công ty chưa được Admin duyệt thì chưa tạo được campaign
+        // FC5 Business Review: h? so c�ng ty chua du?c Admin duy?t th� chua t?o du?c campaign
         if (!businessReview.isApproved(actor.businessProfileId())) {
             throw new DomainRuleViolationException(
-                    "Business profile is not approved yet — campaigns can be created after admin approval");
+                    "Business profile is not approved yet � campaigns can be created after admin approval");
         }
-        return campaigns.save(Campaign.draft(actor.businessProfileId(), details));
+        String code = CampaignCodeGenerator.generate(c -> campaigns.existsByCode(c));
+        return campaigns.save(Campaign.draft(actor.businessProfileId(), code, details));
     }
-
     @Override
     public Campaign get(Actor actor, UUID campaignId) {
         Campaign campaign = load(campaignId);

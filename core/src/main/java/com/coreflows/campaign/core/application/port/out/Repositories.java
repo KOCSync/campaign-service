@@ -40,6 +40,8 @@ public final class Repositories {
 
         BudgetChange saveBudgetChange(BudgetChange change);
 
+        boolean existsByCode(String code);
+
         List<BudgetChange> findBudgetChanges(UUID campaignId);
     }
 
