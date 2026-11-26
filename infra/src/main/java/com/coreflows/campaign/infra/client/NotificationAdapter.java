@@ -14,8 +14,8 @@ public class NotificationAdapter implements NotificationPort {
     private final RestClient client;
 
     public NotificationAdapter(
-            @Value("${app.notification.base-url}") String baseUrl,
-            @Value("${app.notification.internal-secret}") String internalSecret) {
+            @Value("${campaign.notification.base-url}") String baseUrl,
+            @Value("${campaign.notification.internal-secret}") String internalSecret) {
         boolean hasSecret = internalSecret != null && !internalSecret.isEmpty();
         this.client = hasSecret
                 ? RestClient.builder().baseUrl(baseUrl)

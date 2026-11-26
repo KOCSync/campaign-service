@@ -14,8 +14,8 @@ public class IdentityInternalAdapter implements IdentityInternalPort {
     private final RestClient client;
 
     public IdentityInternalAdapter(
-            @Value("${app.identity.base-url}") String baseUrl,
-            @Value("${app.identity.internal-secret}") String internalSecret) {
+            @Value("${campaign.identity.base-url}") String baseUrl,
+            @Value("${campaign.identity.internal-secret}") String internalSecret) {
         boolean hasSecret = internalSecret != null && !internalSecret.isEmpty();
         this.client = hasSecret
                 ? RestClient.builder().baseUrl(baseUrl)
