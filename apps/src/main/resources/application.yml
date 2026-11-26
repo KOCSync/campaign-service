@@ -49,6 +49,14 @@ campaign:
     api-key: ${AI_SCORING_API_KEY:}
     connect-timeout: ${AI_CONNECT_TIMEOUT:3s}
     read-timeout: ${AI_READ_TIMEOUT:10s}
+  # Identity-service — resolve profileId → userId cho notification
+  identity:
+    base-url: ${IDENTITY_SERVICE_URL:}
+    internal-secret: ${IDENTITY_INTERNAL_SECRET:}
+  # Notification-service — gửi thông báo khi task quá hạn
+  notification:
+    base-url: ${NOTIFICATION_SERVICE_URL:}
+    internal-secret: ${NOTIFICATION_INTERNAL_SECRET:}
   jobs:
     enabled: ${CAMPAIGN_JOBS_ENABLED:true}
     interval: ${CAMPAIGN_JOBS_INTERVAL:PT1M}

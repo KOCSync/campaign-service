@@ -5,6 +5,8 @@ import com.coreflows.campaign.core.application.port.out.Repositories.InvitationR
 import com.coreflows.campaign.core.application.port.out.Repositories.MessageRepositoryPort;
 import com.coreflows.campaign.core.application.port.out.Repositories.TaskRepositoryPort;
 import com.coreflows.campaign.core.application.port.out.Repositories.WorkspaceRepositoryPort;
+import com.coreflows.campaign.core.application.port.out.IdentityInternalPort;
+import com.coreflows.campaign.core.application.port.out.NotificationPort;
 import com.coreflows.campaign.core.application.port.out.OnboardingPorts.BusinessReviewPort;
 import com.coreflows.campaign.core.application.port.out.OnboardingPorts.KocEligibilityPort;
 import com.coreflows.campaign.core.application.port.out.TransactionPort;
@@ -54,7 +56,10 @@ public class UseCaseConfig {
     CollaborationService collaborationService(CampaignRepositoryPort campaigns,
                                               InvitationRepositoryPort invitations,
                                               WorkspaceRepositoryPort workspaces, TaskRepositoryPort tasks,
-                                              MessageRepositoryPort messages, TransactionPort tx, Clock clock) {
-        return new CollaborationService(campaigns, invitations, workspaces, tasks, messages, tx, clock);
+                                              MessageRepositoryPort messages, TransactionPort tx,
+                                              IdentityInternalPort identity, NotificationPort notification,
+                                              Clock clock) {
+        return new CollaborationService(campaigns, invitations, workspaces, tasks, messages, tx,
+                identity, notification, clock);
     }
 }

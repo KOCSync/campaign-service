@@ -4,6 +4,8 @@ import com.coreflows.campaign.core.application.port.in.Actor;
 import com.coreflows.campaign.core.application.port.in.CollaborationUseCase;
 import com.coreflows.campaign.core.application.port.in.PageQuery;
 import com.coreflows.campaign.core.application.port.in.PageResult;
+import com.coreflows.campaign.core.application.port.out.IdentityInternalPort;
+import com.coreflows.campaign.core.application.port.out.NotificationPort;
 import com.coreflows.campaign.core.application.port.out.Repositories.CampaignRepositoryPort;
 import com.coreflows.campaign.core.application.port.out.Repositories.InvitationRepositoryPort;
 import com.coreflows.campaign.core.application.port.out.Repositories.MessageRepositoryPort;
@@ -38,17 +40,23 @@ public class CollaborationService implements CollaborationUseCase {
     private final TaskRepositoryPort tasks;
     private final MessageRepositoryPort messages;
     private final TransactionPort tx;
+    private final IdentityInternalPort identity;
+    private final NotificationPort notification;
     private final Clock clock;
 
     public CollaborationService(CampaignRepositoryPort campaigns, InvitationRepositoryPort invitations,
                                 WorkspaceRepositoryPort workspaces, TaskRepositoryPort tasks,
-                                MessageRepositoryPort messages, TransactionPort tx, Clock clock) {
+                                MessageRepositoryPort messages, TransactionPort tx,
+                                IdentityInternalPort identity, NotificationPort notification,
+                                Clock clock) {
         this.campaigns = campaigns;
         this.invitations = invitations;
         this.workspaces = workspaces;
         this.tasks = tasks;
         this.messages = messages;
         this.tx = tx;
+        this.identity = identity;
+        this.notification = notification;
         this.clock = clock;
     }
 
@@ -149,11 +157,38 @@ public class CollaborationService implements CollaborationUseCase {
             for (Task task : tasks.findOverdueCandidates(now)) {
                 if (task.markOverdueIfLate(now)) {
                     tasks.save(task);
+                    notifyTaskOverdue(task);
                     flagged++;
                 }
             }
             return flagged;
         });
+    }
+
+    private void notifyTaskOverdue(Task task) {
+        try {
+            var workspace = workspaces.findById(task.getWorkspaceId()).orElse(null);
+            if (workspace == null) return;
+            var invitation = invitations.findById(workspace.getInvitationId()).orElse(null);
+            if (invitation == null) return;
+            var campaign = campaigns.findById(invitation.getCampaignId()).orElse(null);
+            if (campaign == null) return;
+
+            String title = "Task quá hạn";
+            String body = "Task \"" + task.getTitle() + "\" trong chiến dịch \""
+                    + campaign.getDetails().name() + "\" đã quá hạn.";
+
+            UUID businessUserId = identity.userIdByBusinessProfile(campaign.getBusinessId());
+            if (businessUserId != null) {
+                notification.notify(businessUserId, title, body, "SYSTEM");
+            }
+            UUID kocUserId = identity.userIdByKocProfile(invitation.getKocId());
+            if (kocUserId != null) {
+                notification.notify(kocUserId, title, body, "SYSTEM");
+            }
+        } catch (Exception e) {
+            // Không làm gián đoạn scheduler nếu notify lỗi
+        }
     }
 
     @Override
