@@ -202,7 +202,7 @@ public class CollaborationService implements CollaborationUseCase {
                 .stream().map(task -> {
                     Context ctx = load(task.getWorkspaceId());
                     return new TaskWithContext(task, ctx.campaign().getId(),
-                            ctx.campaign().getDetails().name());
+                            ctx.campaign().getDetails().name(), ctx.invitation().getKocId());
                 }).toList();
         return new PageResult<>(enriched, result.page(), result.size(), result.totalElements());
     }
@@ -233,11 +233,11 @@ public class CollaborationService implements CollaborationUseCase {
             if (enriched == null) {
                 Context ctx = load(task.getWorkspaceId());
                 enriched = new TaskWithContext(task, ctx.campaign().getId(),
-                        ctx.campaign().getDetails().name());
+                        ctx.campaign().getDetails().name(), ctx.invitation().getKocId());
                 cache.put(task.getWorkspaceId(), enriched);
             } else {
                 // workspace cùng nhưng task khác → tạo bản mới với task hiện tại
-                enriched = new TaskWithContext(task, enriched.campaignId(), enriched.campaignName());
+                enriched = new TaskWithContext(task, enriched.campaignId(), enriched.campaignName(), enriched.kocId());
             }
             result.add(enriched);
         }

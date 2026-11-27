@@ -198,13 +198,13 @@ public final class Dtos {
     /** Task OVERDUE kèm context chiến dịch — FE cần campaignId/campaignName để hiển thị ở B-02. */
     public record TaskWithCampaignResponse(UUID id, UUID workspaceId, String title, String description,
                                            Instant deadline, TaskStatus status, Audit audit,
-                                           UUID campaignId, String campaignName) {
+                                           UUID campaignId, String campaignName, UUID kocId) {
 
         public static TaskWithCampaignResponse from(CollaborationUseCase.TaskWithContext twc) {
             Task t = twc.task();
             return new TaskWithCampaignResponse(t.getId(), t.getWorkspaceId(), t.getTitle(), t.getDescription(),
                     t.getDeadline(), t.getStatus(), Audit.from(t.getAudit()),
-                    twc.campaignId(), twc.campaignName());
+                    twc.campaignId(), twc.campaignName(), twc.kocId());
         }
     }
 

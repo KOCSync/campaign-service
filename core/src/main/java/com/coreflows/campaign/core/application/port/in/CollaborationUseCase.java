@@ -62,6 +62,6 @@ public interface CollaborationUseCase {
     }
 
     /** Task OVERDUE kèm context chiến dịch — FE cần campaignId/campaignName để hiển thị và điều hướng. */
-    record TaskWithContext(Task task, UUID campaignId, String campaignName) {
+    record TaskWithContext(Task task, UUID campaignId, String campaignName, UUID kocId) {
     }
 }
