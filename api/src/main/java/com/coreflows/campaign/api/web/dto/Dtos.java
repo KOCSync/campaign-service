@@ -91,7 +91,7 @@ public final class Dtos {
     }
 
     public record TaskRequest(@NotBlank @Size(max = 255) String title, String description,
-                                 @NotNull Instant deadline) {
+                                 @NotNull(message = "deadline: bắt buộc — chọn hạn chót cho nhiệm vụ") Instant deadline) {
     }
 
     public record MessageRequest(@NotBlank String message) {
