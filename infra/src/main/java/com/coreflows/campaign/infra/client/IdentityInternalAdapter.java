@@ -5,7 +5,6 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 
-import java.util.Map;
 import java.util.UUID;
 
 @Component
@@ -27,6 +26,13 @@ public class IdentityInternalAdapter implements IdentityInternalPort {
     private static class UserIdResponse {
         @SuppressWarnings("unused")
         public UUID id;
+    }
+
+    private static class UserIdAndEmailResponse {
+        @SuppressWarnings("unused")
+        public UUID id;
+        @SuppressWarnings("unused")
+        public String email;
     }
 
     @Override
@@ -54,6 +60,21 @@ public class IdentityInternalAdapter implements IdentityInternalPort {
                     .id;
         } catch (Exception e) {
             return null;
+        }
+    }
+
+    @Override
+    public UserIdAndEmail userIdAndEmailByKocProfile(UUID kocProfileId) {
+        if (client == null) return new UserIdAndEmail(null, null);
+        try {
+            var resp = client.get()
+                    .uri("/api/v1/internal/users/by-koc-profile/{profileId}", kocProfileId)
+                    .retrieve()
+                    .body(UserIdAndEmailResponse.class);
+            if (resp == null) return new UserIdAndEmail(null, null);
+            return new UserIdAndEmail(resp.id, resp.email);
+        } catch (Exception e) {
+            return new UserIdAndEmail(null, null);
         }
     }
 }

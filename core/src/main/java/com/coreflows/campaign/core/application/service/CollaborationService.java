@@ -139,7 +139,32 @@ public class CollaborationService implements CollaborationUseCase {
         Context ctx = load(workspaceId);
         Access.requireParticipant(actor, ctx.campaign(), ctx.invitation());
         ctx.workspace().requireActive();
-        return messages.save(Message.send(workspaceId, actor.userId(), message, clock.instant()));
+        Message saved = messages.save(Message.send(workspaceId, actor.userId(), message, clock.instant()));
+        notifyParticipant(actor, ctx, workspaceId);
+        return saved;
+    }
+
+    private void notifyParticipant(Actor actor, Context ctx, UUID workspaceId) {
+        try {
+            String campaignName = ctx.campaign().getDetails().name();
+            if (actor.isKoc(ctx.invitation().getKocId())) {
+                UUID toId = identity.userIdByBusinessProfile(ctx.campaign().getBusinessId());
+                if (toId == null) return;
+                String title = "Tin nhắn mới từ KOC";
+                String body = "Bạn có tin nhắn mới từ chiến dịch \"" + campaignName + "\"";
+                notification.notify(toId, title, body, "SYSTEM");
+            } else {
+                IdentityInternalPort.UserIdAndEmail koc = identity.userIdAndEmailByKocProfile(ctx.invitation().getKocId());
+                if (koc == null || koc.userId() == null) return;
+                String title = "Nhắc nhở từ doanh nghiệp";
+                String body = "Bạn có tin nhắn mới từ chiến dịch \"" + campaignName + "\"";
+                notification.notify(koc.userId(), title, body, "SYSTEM", koc.email(),
+                        Map.of("workspaceId", workspaceId.toString(),
+                                "campaignId", ctx.campaign().getId().toString()));
+            }
+        } catch (Exception e) {
+            // Không làm gián đoạn gửi tin nhắn nếu notify lỗi
+        }
     }
 
     @Override
