@@ -15,17 +15,19 @@ public class Invitation {
     private final UUID id;
     private final UUID campaignId;
     private final UUID kocId;
+    private long offeredFee;
     private InvitationStatus status;
     private final Instant sentAt;
     private final Instant responseDeadline;
     private Instant respondedAt;
     private final AuditInfo audit;
 
-    private Invitation(UUID id, UUID campaignId, UUID kocId, InvitationStatus status, Instant sentAt,
+    private Invitation(UUID id, UUID campaignId, UUID kocId, long offeredFee, InvitationStatus status, Instant sentAt,
                        Instant responseDeadline, Instant respondedAt, AuditInfo audit) {
         this.id = Objects.requireNonNull(id, "id");
         this.campaignId = Objects.requireNonNull(campaignId, "campaignId");
         this.kocId = Objects.requireNonNull(kocId, "kocId");
+        this.offeredFee = offeredFee;
         this.status = Objects.requireNonNull(status, "status");
         this.sentAt = Objects.requireNonNull(sentAt, "sentAt");
         this.responseDeadline = Objects.requireNonNull(responseDeadline, "responseDeadline");
@@ -34,17 +36,21 @@ public class Invitation {
     }
 
     /** Hạn trả lời phải ở tương lai (BR-2.2). */
-    public static Invitation send(UUID campaignId, UUID kocId, Instant responseDeadline, Instant now) {
+    public static Invitation send(UUID campaignId, UUID kocId, long offeredFee, Instant responseDeadline, Instant now) {
+        if (offeredFee <= 0) {
+            throw new DomainRuleViolationException("offeredFee must be positive");
+        }
         if (responseDeadline == null || !responseDeadline.isAfter(now)) {
             throw new DomainRuleViolationException("responseDeadline must be in the future");
         }
-        return new Invitation(UUID.randomUUID(), campaignId, kocId, InvitationStatus.PENDING, now,
+        return new Invitation(UUID.randomUUID(), campaignId, kocId, offeredFee, InvitationStatus.PENDING, now,
                 responseDeadline, null, null);
     }
 
-    public static Invitation restore(UUID id, UUID campaignId, UUID kocId, InvitationStatus status, Instant sentAt,
+    public static Invitation restore(UUID id, UUID campaignId, UUID kocId, long offeredFee,
+                                     InvitationStatus status, Instant sentAt,
                                      Instant responseDeadline, Instant respondedAt, AuditInfo audit) {
-        return new Invitation(id, campaignId, kocId, status, sentAt, responseDeadline, respondedAt, audit);
+        return new Invitation(id, campaignId, kocId, offeredFee, status, sentAt, responseDeadline, respondedAt, audit);
     }
 
     public void accept(Instant now) {
@@ -95,6 +101,10 @@ public class Invitation {
 
     public UUID getKocId() {
         return kocId;
+    }
+
+    public long getOfferedFee() {
+        return offeredFee;
     }
 
     public InvitationStatus getStatus() {

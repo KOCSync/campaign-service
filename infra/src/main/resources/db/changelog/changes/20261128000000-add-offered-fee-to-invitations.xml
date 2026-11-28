@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+            https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <changeSet id="20261128000000-add-offered-fee-to-invitations" author="thanhan139">
+        <preConditions onFail="MARK_RAN">
+            <tableExists tableName="invitations"/>
+            <not>
+                <columnExists tableName="invitations" columnName="offered_fee"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="invitations">
+            <column name="offered_fee" type="bigint" defaultValueNumeric="0">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+        <rollback>
+            <dropColumn tableName="invitations" columnName="offered_fee"/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

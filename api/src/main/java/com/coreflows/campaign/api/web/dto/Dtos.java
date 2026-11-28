@@ -84,7 +84,8 @@ public final class Dtos {
     public record BudgetChangeRequest(@NotNull @PositiveOrZero BigDecimal newBudget, @NotBlank String reason) {
     }
 
-    public record InviteRequest(@NotNull UUID kocId, @NotNull @Future Instant responseDeadline) {
+    public record InviteRequest(@NotNull UUID kocId, @NotNull @Positive long offeredFee,
+                             @NotNull @Future Instant responseDeadline) {
     }
 
     public record ReviseTermsRequest(@NotBlank @Size(max = 50) String termsVersion) {
@@ -152,7 +153,7 @@ public final class Dtos {
     }
 
     public record InvitationResponse(UUID id, UUID campaignId, UUID kocId, InvitationStatus status, Instant sentAt,
-                                     Instant responseDeadline, Instant respondedAt, Audit audit,
+                                     Instant responseDeadline, Instant respondedAt, long offeredFee, Audit audit,
                                      UUID workspaceId, AgreementStatus agreementStatus) {
 
         public static InvitationResponse from(Invitation i) {
@@ -161,7 +162,7 @@ public final class Dtos {
 
         public static InvitationResponse from(Invitation i, Workspace ws) {
             return new InvitationResponse(i.getId(), i.getCampaignId(), i.getKocId(), i.getStatus(), i.getSentAt(),
-                    i.getResponseDeadline(), i.getRespondedAt(), Audit.from(i.getAudit()),
+                    i.getResponseDeadline(), i.getRespondedAt(), i.getOfferedFee(), Audit.from(i.getAudit()),
                     ws == null ? null : ws.getId(),
                     ws == null ? null : ws.currentAgreement().map(Agreement::status).orElse(null));
         }

@@ -113,10 +113,11 @@ final class CollaborationPersistenceAdapters {
         public Invitation save(Invitation invitation) {
             InvitationJpaEntity e = repository.findById(invitation.getId()).orElseGet(() -> {
                 InvitationJpaEntity created = new InvitationJpaEntity(invitation.getId(),
-                        invitation.getCampaignId(), invitation.getKocId());
+                        invitation.getCampaignId(), invitation.getKocId(), invitation.getOfferedFee());
                 created.setSentAt(invitation.getSentAt());
                 return created;
             });
+            e.setOfferedFee(invitation.getOfferedFee());
             e.setStatus(invitation.getStatus().code());
             e.setResponseDeadline(invitation.getResponseDeadline());
             e.setRespondedAt(invitation.getRespondedAt());
@@ -132,7 +133,7 @@ final class CollaborationPersistenceAdapters {
         }
 
         private static Invitation toDomain(InvitationJpaEntity e) {
-            return Invitation.restore(e.getId(), e.getCampaignId(), e.getKocId(),
+            return Invitation.restore(e.getId(), e.getCampaignId(), e.getKocId(), e.getOfferedFee(),
                     InvitationStatus.fromCode(e.getStatus()), e.getSentAt(), e.getResponseDeadline(),
                     e.getRespondedAt(), e.toAuditInfo());
         }

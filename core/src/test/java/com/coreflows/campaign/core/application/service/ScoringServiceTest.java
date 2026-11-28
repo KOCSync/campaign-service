@@ -229,7 +229,7 @@ class ScoringServiceTest {
         final List<Invitation> all = new ArrayList<>();
 
         void add(UUID campaignId, UUID kocId) {
-            all.add(Invitation.send(campaignId, kocId, NOW.plus(Duration.ofDays(2)), NOW));
+            all.add(Invitation.send(campaignId, kocId, 100_000L, NOW.plus(Duration.ofDays(2)), NOW));
         }
 
         @Override

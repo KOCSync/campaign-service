@@ -15,7 +15,7 @@ public interface RecruitmentUseCase {
      * Business mời KOC. KOC phải đủ điều kiện (hồ sơ + MXH đã xác minh — BR-0.1); việc kiểm tra đó thuộc
      * koc-service, campaign-service chỉ nhận koc_id.
      */
-    Invitation invite(Actor actor, UUID campaignId, UUID kocId, Instant responseDeadline);
+    Invitation invite(Actor actor, UUID campaignId, UUID kocId, long offeredFee, Instant responseDeadline);
 
     List<Invitation> listByCampaign(Actor actor, UUID campaignId);
 

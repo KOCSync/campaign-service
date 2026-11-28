@@ -52,7 +52,7 @@ public class InvitationController {
     public InvitationResponse invite(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID campaignId,
                                      @Valid @RequestBody InviteRequest request) {
         return InvitationResponse.from(recruitment.invite(JwtClaims.toActor(jwt), campaignId, request.kocId(),
-                request.responseDeadline()));
+                request.offeredFee(), request.responseDeadline()));
     }
 
     /** Business/Admin/Moderator xem danh sách lời mời của 1 KOC. */

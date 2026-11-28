@@ -34,6 +34,9 @@ public final class CollaborationEntities {
         @Column(name = "koc_id", nullable = false, updatable = false)
         private UUID kocId;
 
+        @Column(name = "offered_fee", nullable = false)
+        private long offeredFee;
+
         @Column(nullable = false)
         private String status;
 
@@ -46,10 +49,11 @@ public final class CollaborationEntities {
         @Column(name = "responded_at")
         private Instant respondedAt;
 
-        public InvitationJpaEntity(UUID id, UUID campaignId, UUID kocId) {
+        public InvitationJpaEntity(UUID id, UUID campaignId, UUID kocId, long offeredFee) {
             this.id = id;
             this.campaignId = campaignId;
             this.kocId = kocId;
+            this.offeredFee = offeredFee;
         }
     }
 

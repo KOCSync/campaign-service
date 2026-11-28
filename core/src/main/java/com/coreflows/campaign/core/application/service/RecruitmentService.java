@@ -51,7 +51,7 @@ public class RecruitmentService implements RecruitmentUseCase {
     }
 
     @Override
-    public Invitation invite(Actor actor, UUID campaignId, UUID kocId, Instant responseDeadline) {
+    public Invitation invite(Actor actor, UUID campaignId, UUID kocId, long offeredFee, Instant responseDeadline) {
         // BR-0.1: chỉ mời KOC có hồ sơ đầy đủ + ít nhất 1 tài khoản MXH đã xác minh.
         // Gọi koc-service TRƯỚC transaction để không giữ khoá dòng campaign trong lúc chờ mạng.
         Access.requireBusiness(actor);
@@ -70,7 +70,7 @@ public class RecruitmentService implements RecruitmentUseCase {
             if (invitations.existsOpen(campaignId, kocId)) {
                 throw new ConflictException("KOC already has an open invitation for this campaign");
             }
-            return invitations.save(Invitation.send(campaignId, kocId, responseDeadline, clock.instant()));
+            return invitations.save(Invitation.send(campaignId, kocId, offeredFee, responseDeadline, clock.instant()));
         });
     }
 

@@ -78,7 +78,7 @@ class DomainTest {
 
     @Test
     void invitationCannotBeAnsweredAfterDeadlineAndExpires() {
-        Invitation invitation = Invitation.send(UUID.randomUUID(), UUID.randomUUID(), NOW.plus(Duration.ofDays(2)), NOW);
+        Invitation invitation = Invitation.send(UUID.randomUUID(), UUID.randomUUID(), 100_000L, NOW.plus(Duration.ofDays(2)), NOW);
         Instant late = NOW.plus(Duration.ofDays(3));
 
         assertThatThrownBy(() -> invitation.accept(late)).isInstanceOf(DomainRuleViolationException.class);
