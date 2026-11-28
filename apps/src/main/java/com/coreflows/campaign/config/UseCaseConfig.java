@@ -47,6 +47,12 @@ public class UseCaseConfig {
     }
 
     @Bean
+    com.coreflows.campaign.core.application.service.StatsService statsService(
+            com.coreflows.campaign.core.application.port.out.StatsQueryPort statsQuery) {
+        return new com.coreflows.campaign.core.application.service.StatsService(statsQuery);
+    }
+
+    @Bean
     ScoringService scoringService(CampaignRepositoryPort campaigns, InvitationRepositoryPort invitations,
                                   ScoringRepositoryPort scoring, AiScoringPort ai, TransactionPort tx, Clock clock) {
         return new ScoringService(campaigns, invitations, scoring, ai, tx, clock);
