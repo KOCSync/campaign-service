@@ -57,6 +57,9 @@ public class Workspace {
         requireActive();
         Agreement current = currentAgreement()
                 .orElseThrow(() -> new DomainRuleViolationException("Workspace has no pending agreement"));
+        if (current.status() == AgreementStatus.CONFIRMED) {
+            return;
+        }
         if (current.status() != AgreementStatus.PENDING) {
             throw new DomainRuleViolationException("Agreement is already " + current.status().code());
         }

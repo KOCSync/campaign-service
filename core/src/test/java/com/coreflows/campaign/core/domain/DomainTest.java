@@ -22,6 +22,7 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatNoException;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class DomainTest {
@@ -84,6 +85,14 @@ class DomainTest {
         assertThatThrownBy(() -> invitation.accept(late)).isInstanceOf(DomainRuleViolationException.class);
         assertThat(invitation.expireIfOverdue(late)).isTrue();
         assertThat(invitation.getStatus()).isEqualTo(InvitationStatus.EXPIRED);
+    }
+
+    @Test
+    void confirmAgreement_lanHai_khongLoi() {
+        Workspace workspace = Workspace.openFor(UUID.randomUUID());
+        workspace.confirmAgreement(NOW);
+        assertThatNoException().isThrownBy(() -> workspace.confirmAgreement(NOW));
+        assertThat(workspace.isKocOnboarded()).isTrue();
     }
 
     @Test
