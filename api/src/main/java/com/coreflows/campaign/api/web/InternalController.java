@@ -15,6 +15,8 @@ import java.security.MessageDigest;
 @RequestMapping("/api/v1/internal")
 public class InternalController {
 
+    private static final java.util.logging.Logger log = java.util.logging.Logger.getLogger(InternalController.class.getName());
+
     private final byte[] internalSecret;
     private final CollaborationUseCase collaboration;
 
@@ -22,10 +24,11 @@ public class InternalController {
             @Value("${campaign.notification.internal-secret}") String internalSecret,
             CollaborationUseCase collaboration) {
         if (internalSecret == null || internalSecret.isEmpty()) {
-            throw new IllegalStateException(
-                    "campaign.notification.internal-secret is required for internal endpoints");
+            log.warning("InternalController: inbound secret is empty — backfill endpoint will reject all requests");
+            this.internalSecret = new byte[0];
+        } else {
+            this.internalSecret = internalSecret.getBytes(StandardCharsets.UTF_8);
         }
-        this.internalSecret = internalSecret.getBytes(StandardCharsets.UTF_8);
         this.collaboration = collaboration;
     }
 
