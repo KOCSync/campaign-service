@@ -12,7 +12,9 @@ import java.util.UUID;
 /** Số liệu chỉ đọc cho dashboard (analytics-service chuyển tiếp JWT của người xem). */
 public interface StatsUseCase {
 
-    record BusinessStats(List<CampaignRow> campaigns, List<TaskRow> tasks) {
+    record BusinessStats(List<CampaignRow> campaigns, List<TaskRow> tasks,
+                         List<com.coreflows.campaign.core.application.port.out.StatsQueryPort.InvitationRow>
+                                 invitations) {
     }
 
     /** Điểm mới nhất của KOC ở một campaign đã join. */

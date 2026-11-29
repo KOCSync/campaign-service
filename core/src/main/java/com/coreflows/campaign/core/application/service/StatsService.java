@@ -31,7 +31,8 @@ public class StatsService implements StatsUseCase {
             throw new OperationNotPermittedException("Chỉ tài khoản doanh nghiệp đã có hồ sơ xem được số liệu này");
         }
         UUID businessId = actor.businessProfileId();
-        return new BusinessStats(query.campaignsOfBusiness(businessId), query.tasksOfBusiness(businessId));
+        return new BusinessStats(query.campaignsOfBusiness(businessId), query.tasksOfBusiness(businessId),
+                query.invitationsOfBusiness(businessId));
     }
 
     @Override

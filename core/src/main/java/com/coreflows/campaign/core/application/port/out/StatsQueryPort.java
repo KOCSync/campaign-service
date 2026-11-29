@@ -19,6 +19,10 @@ public interface StatsQueryPort {
     record TaskRow(UUID taskId, UUID campaignId, UUID kocId) {
     }
 
+    /** Lời mời của campaign — analytics dùng invitationId tra lệnh chi CAMPAIGN_INVITATION (trả theo lời mời). */
+    record InvitationRow(UUID invitationId, UUID campaignId, UUID kocId) {
+    }
+
     /** Campaign KOC đã join (có workspace = đã nhận lời mời). joinedAt = lúc tạo workspace. */
     record JoinedRow(UUID campaignId, String name, CampaignStatus status, LocalDate endDate, Instant joinedAt) {
     }
@@ -29,6 +33,8 @@ public interface StatsQueryPort {
     List<CampaignRow> campaignsOfBusiness(UUID businessId);
 
     List<TaskRow> tasksOfBusiness(UUID businessId);
+
+    List<InvitationRow> invitationsOfBusiness(UUID businessId);
 
     List<JoinedRow> campaignsJoinedByKoc(UUID kocId);
 

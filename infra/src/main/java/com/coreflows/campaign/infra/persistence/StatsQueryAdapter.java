@@ -47,6 +47,18 @@ public class StatsQueryAdapter implements StatsQueryPort {
     }
 
     @Override
+    public List<StatsQueryPort.InvitationRow> invitationsOfBusiness(UUID businessId) {
+        return em.createQuery("""
+                        select i.id, i.campaignId, i.kocId
+                        from InvitationJpaEntity i, CampaignJpaEntity c
+                        where c.id = i.campaignId and c.businessId = :b
+                        """, Object[].class)
+                .setParameter("b", businessId).getResultList().stream()
+                .map(r -> new StatsQueryPort.InvitationRow((UUID) r[0], (UUID) r[1], (UUID) r[2]))
+                .toList();
+    }
+
+    @Override
     public List<JoinedRow> campaignsJoinedByKoc(UUID kocId) {
         return em.createQuery("""
                         select c.id, c.name, c.status, c.endDate, w.createdAt
