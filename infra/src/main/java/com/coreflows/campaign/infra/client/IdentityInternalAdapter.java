@@ -10,17 +10,22 @@ import java.util.UUID;
 @Component
 public class IdentityInternalAdapter implements IdentityInternalPort {
 
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(IdentityInternalAdapter.class);
     private final RestClient client;
 
     public IdentityInternalAdapter(
             @Value("${campaign.identity.base-url}") String baseUrl,
             @Value("${campaign.identity.internal-secret}") String internalSecret) {
-        boolean hasSecret = internalSecret != null && !internalSecret.isEmpty();
-        this.client = hasSecret
+        boolean configured = internalSecret != null && !internalSecret.isBlank()
+                && baseUrl != null && !baseUrl.isBlank();
+        this.client = configured
                 ? RestClient.builder().baseUrl(baseUrl)
                         .defaultHeader("X-Internal-Secret", internalSecret)
                         .build()
                 : null;
+        if (!configured) {
+            log.warn("Notification recipient lookup is disabled: identity URL or internal secret is missing");
+        }
     }
 
     private static class UserIdResponse {
@@ -45,6 +50,7 @@ public class IdentityInternalAdapter implements IdentityInternalPort {
                     .body(UserIdResponse.class)
                     .id;
         } catch (Exception e) {
+            log.warn("Unable to resolve business notification recipient: {}", e.getClass().getSimpleName());
             return null;
         }
     }
@@ -59,6 +65,7 @@ public class IdentityInternalAdapter implements IdentityInternalPort {
                     .body(UserIdResponse.class)
                     .id;
         } catch (Exception e) {
+            log.warn("Unable to resolve KOC notification recipient: {}", e.getClass().getSimpleName());
             return null;
         }
     }
@@ -74,6 +81,7 @@ public class IdentityInternalAdapter implements IdentityInternalPort {
             if (resp == null) return new UserIdAndEmail(null, null);
             return new UserIdAndEmail(resp.id, resp.email);
         } catch (Exception e) {
+            log.warn("Unable to resolve KOC notification recipient and email: {}", e.getClass().getSimpleName());
             return new UserIdAndEmail(null, null);
         }
     }

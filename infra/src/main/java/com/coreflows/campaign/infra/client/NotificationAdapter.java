@@ -12,17 +12,22 @@ import java.util.UUID;
 @Component
 public class NotificationAdapter implements NotificationPort {
 
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(NotificationAdapter.class);
     private final RestClient client;
 
     public NotificationAdapter(
             @Value("${campaign.notification.base-url}") String baseUrl,
             @Value("${campaign.notification.internal-secret}") String internalSecret) {
-        boolean hasSecret = internalSecret != null && !internalSecret.isEmpty();
-        this.client = hasSecret
+        boolean configured = internalSecret != null && !internalSecret.isBlank()
+                && baseUrl != null && !baseUrl.isBlank();
+        this.client = configured
                 ? RestClient.builder().baseUrl(baseUrl)
                         .defaultHeader("X-Internal-Secret", internalSecret)
                         .build()
                 : null;
+        if (!configured) {
+            log.warn("Notification delivery is disabled: service URL or internal secret is missing");
+        }
     }
 
     @Override
@@ -51,7 +56,7 @@ public class NotificationAdapter implements NotificationPort {
                     .retrieve()
                     .toBodilessEntity();
         } catch (Exception e) {
-            // Chấp nhận mất notification — không ảnh hưởng luồng chính
+            log.warn("Unable to deliver workspace notification: {}", e.getClass().getSimpleName());
         }
     }
 
