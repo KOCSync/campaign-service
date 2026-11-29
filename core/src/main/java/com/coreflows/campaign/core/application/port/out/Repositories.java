@@ -103,6 +103,8 @@ public final class Repositories {
 
         PageResult<Message> findByWorkspaceId(UUID workspaceId, PageQuery page);
 
+        List<Message> findUnnotifiedByWorkspaceIds(List<UUID> workspaceIds);
+
         Message save(Message message);
     }
 }

@@ -14,6 +14,7 @@ public class NotificationAdapter implements NotificationPort {
 
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(NotificationAdapter.class);
     private final RestClient client;
+    private final String baseUrl;
 
     public NotificationAdapter(
             @Value("${campaign.notification.base-url}") String baseUrl,
@@ -25,7 +26,10 @@ public class NotificationAdapter implements NotificationPort {
                         .defaultHeader("X-Internal-Secret", internalSecret)
                         .build()
                 : null;
-        if (!configured) {
+        this.baseUrl = baseUrl;
+        if (configured) {
+            log.info("Notification delivery enabled (baseUrl={})", baseUrl);
+        } else {
             log.warn("Notification delivery is disabled: service URL or internal secret is missing");
         }
     }
@@ -37,7 +41,10 @@ public class NotificationAdapter implements NotificationPort {
 
     @Override
     public void notify(UUID userId, String title, String body, String type, String email, Map<String, String> data) {
-        if (client == null) return;
+        if (client == null) {
+            log.warn("Cannot notify user {}: notification client not configured (missing URL or secret)", userId);
+            return;
+        }
         try {
             Map<String, Object> bodyMap = new HashMap<>();
             bodyMap.put("userId", userId);
@@ -55,8 +62,12 @@ public class NotificationAdapter implements NotificationPort {
                     .body(bodyMap)
                     .retrieve()
                     .toBodilessEntity();
+        } catch (org.springframework.web.client.HttpStatusCodeException e) {
+            log.warn("Unable to deliver notification to user {}: HTTP {} {} — {}",
+                    userId, e.getStatusCode().value(), e.getStatusCode(), e.getResponseBodyAsString());
         } catch (Exception e) {
-            log.warn("Unable to deliver workspace notification: {}", e.getClass().getSimpleName());
+            log.warn("Unable to deliver notification to user {}: {} — {}",
+                    userId, e.getClass().getSimpleName(), e.getMessage() != null ? e.getMessage() : "");
         }
     }
 

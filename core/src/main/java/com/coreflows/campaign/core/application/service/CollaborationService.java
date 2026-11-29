@@ -29,10 +29,13 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.logging.Logger;
 import java.util.stream.Collectors;
 import java.util.function.Function;
 
 public class CollaborationService implements CollaborationUseCase {
+
+    private static final Logger log = Logger.getLogger(CollaborationService.class.getName());
 
     private final CampaignRepositoryPort campaigns;
     private final InvitationRepositoryPort invitations;
@@ -141,6 +144,9 @@ public class CollaborationService implements CollaborationUseCase {
         ctx.workspace().requireActive();
         Message saved = messages.save(Message.send(workspaceId, actor.userId(), message, clock.instant()));
         notifyParticipant(actor, ctx, workspaceId);
+        if (saved.notifiedAt() == null) {
+            messages.save(saved.markNotified(clock.instant()));
+        }
         return saved;
     }
 
@@ -149,13 +155,19 @@ public class CollaborationService implements CollaborationUseCase {
             String campaignName = ctx.campaign().getDetails().name();
             if (actor.isKoc(ctx.invitation().getKocId())) {
                 UUID toId = identity.userIdByBusinessProfile(ctx.campaign().getBusinessId());
-                if (toId == null) return;
+                if (toId == null) {
+                    log.warning("Cannot notify Business for workspace " + workspaceId + ": identity lookup returned null");
+                    return;
+                }
                 String title = "Tin nhắn mới từ KOC";
                 String body = "Bạn có tin nhắn mới từ chiến dịch \"" + campaignName + "\"";
                 notification.notify(toId, title, body, "SYSTEM");
             } else {
                 IdentityInternalPort.UserIdAndEmail koc = identity.userIdAndEmailByKocProfile(ctx.invitation().getKocId());
-                if (koc == null || koc.userId() == null) return;
+                if (koc == null || koc.userId() == null) {
+                    log.warning("Cannot notify KOC for workspace " + workspaceId + ": identity lookup returned null");
+                    return;
+                }
                 String title = "Nhắc nhở từ doanh nghiệp";
                 String body = "Bạn có tin nhắn mới từ chiến dịch \"" + campaignName + "\"";
                 notification.notify(koc.userId(), title, body, "SYSTEM", koc.email(),
@@ -163,7 +175,8 @@ public class CollaborationService implements CollaborationUseCase {
                                 "campaignId", ctx.campaign().getId().toString()));
             }
         } catch (Exception e) {
-            // Không làm gián đoạn gửi tin nhắn nếu notify lỗi
+            log.warning("Failed to notify participant of workspace " + workspaceId + ": "
+                    + e.getClass().getSimpleName() + " — " + (e.getMessage() != null ? e.getMessage() : ""));
         }
     }
 
@@ -212,7 +225,8 @@ public class CollaborationService implements CollaborationUseCase {
                 notification.notify(kocUserId, title, body, "SYSTEM");
             }
         } catch (Exception e) {
-            // Không làm gián đoạn scheduler nếu notify lỗi
+            log.warning("Failed to notify about overdue task " + task.getId() + ": "
+                    + e.getClass().getSimpleName() + " — " + (e.getMessage() != null ? e.getMessage() : ""));
         }
     }
 
@@ -274,6 +288,70 @@ public class CollaborationService implements CollaborationUseCase {
         if (invitationIds.isEmpty()) return Map.of();
         return workspaces.findByInvitationIds(invitationIds).stream()
                 .collect(Collectors.toMap(ws -> ws.getInvitationId(), Function.identity()));
+    }
+
+    @Override
+    public int backfillNotifications() {
+        List<Workspace> allWorkspaces = workspaces.findAll();
+        List<UUID> allWorkspaceIds = allWorkspaces.stream().map(Workspace::getId).toList();
+        if (allWorkspaceIds.isEmpty()) {
+            log.info("Backfill notification: no workspaces found");
+            return 0;
+        }
+        List<Message> unnotified = messages.findUnnotifiedByWorkspaceIds(allWorkspaceIds);
+        if (unnotified.isEmpty()) {
+            log.info("Backfill notification: all messages already notified");
+            return 0;
+        }
+        // Build workspace→invitation→campaign context cache
+        Map<UUID, Context> workspaceContextCache = new HashMap<>();
+        for (Workspace ws : allWorkspaces) {
+            Invitation inv = invitations.findById(ws.getInvitationId()).orElse(null);
+            if (inv == null) continue;
+            Campaign c = campaigns.findById(inv.getCampaignId()).orElse(null);
+            if (c == null) continue;
+            workspaceContextCache.put(ws.getId(), new Context(ws, inv, c));
+        }
+
+        int count = 0;
+        for (Message msg : unnotified) {
+            try {
+                Context ctx = workspaceContextCache.get(msg.workspaceId());
+                if (ctx == null) {
+                    log.warning("Backfill: no context for workspace " + msg.workspaceId());
+                    continue;
+                }
+                String campaignName = ctx.campaign().getDetails().name();
+
+                UUID businessOwner = ctx.campaign().getBusinessId();
+                if (msg.senderId().equals(businessOwner)) {
+                    // Business sent → notify KOC
+                    IdentityInternalPort.UserIdAndEmail koc = identity.userIdAndEmailByKocProfile(ctx.invitation().getKocId());
+                    if (koc != null && koc.userId() != null) {
+                        String title = "Bạn có tin nhắn cũ từ doanh nghiệp";
+                        String body = "Bạn có tin nhắn cũ từ chiến dịch \"" + campaignName + "\"";
+                        notification.notify(koc.userId(), title, body, "SYSTEM", koc.email(),
+                                Map.of("workspaceId", msg.workspaceId().toString(),
+                                        "campaignId", ctx.campaign().getId().toString()));
+                    }
+                } else {
+                    // KOC sent → notify Business
+                    UUID toId = identity.userIdByBusinessProfile(businessOwner);
+                    if (toId != null) {
+                        String title = "Bạn có tin nhắn cũ từ KOC";
+                        String body = "Bạn có tin nhắn cũ từ chiến dịch \"" + campaignName + "\"";
+                        notification.notify(toId, title, body, "SYSTEM");
+                    }
+                }
+                messages.save(msg.markNotified(clock.instant()));
+                count++;
+            } catch (Exception e) {
+                log.warning("Backfill notification failed for message " + msg.id() + ": "
+                        + e.getClass().getSimpleName() + " — " + (e.getMessage() != null ? e.getMessage() : ""));
+            }
+        }
+        log.info("Backfill notification completed: " + count + " messages processed");
+        return count;
     }
 
     private Context load(UUID workspaceId) {

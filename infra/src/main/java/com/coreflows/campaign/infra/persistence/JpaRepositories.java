@@ -136,5 +136,7 @@ final class JpaRepositories {
     interface MessageJpaRepository extends JpaRepository<MessageJpaEntity, UUID> {
 
         Page<MessageJpaEntity> findByWorkspaceId(UUID workspaceId, Pageable pageable);
+
+        List<MessageJpaEntity> findByNotifiedAtIsNullAndWorkspaceIdIn(List<UUID> workspaceIds);
     }
 }

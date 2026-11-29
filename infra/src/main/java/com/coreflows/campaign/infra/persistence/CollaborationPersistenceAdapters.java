@@ -300,15 +300,25 @@ final class CollaborationPersistenceAdapters {
         }
 
         @Override
+        public List<Message> findUnnotifiedByWorkspaceIds(List<UUID> workspaceIds) {
+            if (workspaceIds.isEmpty()) return List.of();
+            return repository.findByNotifiedAtIsNullAndWorkspaceIdIn(workspaceIds).stream()
+                    .map(MessageAdapter::toDomain).toList();
+        }
+
+        @Override
         @Transactional
         public Message save(Message message) {
-            return toDomain(repository.saveAndFlush(new MessageJpaEntity(message.id(), message.workspaceId(),
-                    message.senderId(), message.message(), message.sentAt())));
+            MessageJpaEntity e = repository.findById(message.id()).orElseGet(() ->
+                    new MessageJpaEntity(message.id(), message.workspaceId(),
+                            message.senderId(), message.message(), message.sentAt()));
+            e.setNotifiedAt(message.notifiedAt());
+            return toDomain(repository.saveAndFlush(e));
         }
 
         private static Message toDomain(MessageJpaEntity e) {
             return new Message(e.getId(), e.getWorkspaceId(), e.getSenderId(), e.getMessage(), e.getSentAt(),
-                    e.toAuditInfo());
+                    e.toAuditInfo(), e.getNotifiedAt());
         }
     }
 }

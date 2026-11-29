@@ -48,6 +48,12 @@ public interface CollaborationUseCase {
     int flagOverdueTasks();
 
     /**
+     * Gửi lại notification cho tất cả message chưa có notified_at trong tất cả workspace.
+     * Trả về số message vừa được backfill. Gọi 1 lần sau khi secret được đồng bộ.
+     */
+    int backfillNotifications();
+
+    /**
      * Tra workspace theo invitationId — FE cần workspaceId + agreementStatus trong danh sách lời mời (K-04).
      * Caller đã kiểm quyền các invitation (endpoint KOC/business scope).
      */

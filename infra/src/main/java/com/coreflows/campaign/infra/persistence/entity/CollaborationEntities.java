@@ -159,6 +159,10 @@ public final class CollaborationEntities {
         @Column(name = "sent_at", nullable = false, updatable = false)
         private Instant sentAt;
 
+        @Setter
+        @Column(name = "notified_at")
+        private Instant notifiedAt;
+
         public MessageJpaEntity(UUID id, UUID workspaceId, UUID senderId, String message, Instant sentAt) {
             this.id = id;
             this.workspaceId = workspaceId;

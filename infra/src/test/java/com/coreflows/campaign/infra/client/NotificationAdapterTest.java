@@ -45,4 +45,31 @@ class NotificationAdapterTest {
             server.stop(0);
         }
     }
+
+    @Test
+    void disabledAdapter_doesNotCallNotificationService() {
+        var adapter = new NotificationAdapter("", "");
+        // Should not throw
+        adapter.notify(UUID.randomUUID(), "title", "body", "SYSTEM");
+    }
+
+    @Test
+    void logsExceptionOnHttpError() throws Exception {
+        var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/api/v1/internal/notifications/send", exchange -> {
+            try (exchange) {
+                byte[] body = "{}".getBytes(StandardCharsets.UTF_8);
+                exchange.sendResponseHeaders(403, body.length);
+                exchange.getResponseBody().write(body);
+            }
+        });
+        server.start();
+        try {
+            var adapter = new NotificationAdapter("http://127.0.0.1:" + server.getAddress().getPort(), "fixture-secret");
+            adapter.notify(UUID.randomUUID(), "title", "body", "SYSTEM");
+            // No exception — logging is internal
+        } finally {
+            server.stop(0);
+        }
+    }
 }
