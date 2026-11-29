@@ -72,6 +72,7 @@ class StatsServiceTest {
 
         @Override public List<CampaignRow> campaignsOfBusiness(UUID b) { askedBusiness = b; return List.of(); }
         @Override public List<TaskRow> tasksOfBusiness(UUID b) { return List.of(); }
+        @Override public List<StatsQueryPort.InvitationRow> invitationsOfBusiness(UUID b) { return List.of(); }
         @Override public List<JoinedRow> campaignsJoinedByKoc(UUID k) { askedKoc = k; return joined; }
         @Override public List<ScoreRow> scoresOfKoc(UUID k) { return scores; }
     }
