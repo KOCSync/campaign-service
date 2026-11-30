@@ -35,6 +35,8 @@ spring:
           issuer-uri: ${JWT_ISSUER:identity-service}
 
 campaign:
+  content:
+    base-url: ${CONTENT_SERVICE_URL:}
   # Điều kiện onboarding ở service khác. base-url TRỐNG = bỏ qua kiểm tra (service chưa deploy).
   # k8s: http://<service>.dev-<service>.svc.cluster.local/<context path>; secret = internal secret chung.
   business:

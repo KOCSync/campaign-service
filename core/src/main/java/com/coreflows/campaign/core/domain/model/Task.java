@@ -66,6 +66,12 @@ public class Task {
         transition(TaskStatus.DONE, TaskStatus.SUBMITTED);
     }
 
+    /** Reconcile only after the application verifies the latest draft was approved. */
+    public void completeApprovedDraft() {
+        if (status == TaskStatus.DONE) return;
+        transition(TaskStatus.DONE, TaskStatus.PENDING, TaskStatus.IN_PROGRESS, TaskStatus.SUBMITTED, TaskStatus.OVERDUE);
+    }
+
     /** Job hệ thống gắn cờ quá hạn (BR-5.3). */
     public boolean markOverdueIfLate(Instant now) {
         if (deadline == null || !now.isAfter(deadline) || !CAN_GO_OVERDUE.contains(status)) {

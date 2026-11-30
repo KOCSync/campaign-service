@@ -64,8 +64,9 @@ public class UseCaseConfig {
                                               WorkspaceRepositoryPort workspaces, TaskRepositoryPort tasks,
                                               MessageRepositoryPort messages, TransactionPort tx,
                                               IdentityInternalPort identity, NotificationPort notification,
-                                              Clock clock) {
+                                              Clock clock,
+                                              com.coreflows.campaign.core.application.port.out.ApprovedDraftLookupPort approvedDrafts) {
         return new CollaborationService(campaigns, invitations, workspaces, tasks, messages, tx,
-                identity, notification, clock);
+                identity, notification, clock, approvedDrafts);
     }
 }

@@ -5,6 +5,7 @@ import com.coreflows.campaign.core.application.port.in.CollaborationUseCase;
 import com.coreflows.campaign.core.application.port.in.PageQuery;
 import com.coreflows.campaign.core.application.port.in.PageResult;
 import com.coreflows.campaign.core.application.port.out.IdentityInternalPort;
+import com.coreflows.campaign.core.application.port.out.ApprovedDraftLookupPort;
 import com.coreflows.campaign.core.application.port.out.NotificationPort;
 import com.coreflows.campaign.core.application.port.out.Repositories.CampaignRepositoryPort;
 import com.coreflows.campaign.core.application.port.out.Repositories.InvitationRepositoryPort;
@@ -46,6 +47,7 @@ public class CollaborationService implements CollaborationUseCase {
     private final IdentityInternalPort identity;
     private final NotificationPort notification;
     private final Clock clock;
+    private ApprovedDraftLookupPort approvedDrafts;
 
     public CollaborationService(CampaignRepositoryPort campaigns, InvitationRepositoryPort invitations,
                                 WorkspaceRepositoryPort workspaces, TaskRepositoryPort tasks,
@@ -61,6 +63,15 @@ public class CollaborationService implements CollaborationUseCase {
         this.identity = identity;
         this.notification = notification;
         this.clock = clock;
+    }
+
+    public CollaborationService(CampaignRepositoryPort campaigns, InvitationRepositoryPort invitations,
+                                WorkspaceRepositoryPort workspaces, TaskRepositoryPort tasks,
+                                MessageRepositoryPort messages, TransactionPort tx,
+                                IdentityInternalPort identity, NotificationPort notification,
+                                Clock clock, ApprovedDraftLookupPort approvedDrafts) {
+        this(campaigns, invitations, workspaces, tasks, messages, tx, identity, notification, clock);
+        this.approvedDrafts = approvedDrafts;
     }
 
     @Override
@@ -133,6 +144,25 @@ public class CollaborationService implements CollaborationUseCase {
                     task.complete();
                 }
             }
+            return tasks.save(task);
+        });
+    }
+
+    @Override
+    public Task reconcileApprovedDraft(Actor actor, UUID taskId, String callerToken) {
+        Task current = tasks.findById(taskId).orElseThrow(() -> new NotFoundException("Task", taskId));
+        Context ctx = load(current.getWorkspaceId());
+        Access.requireParticipant(actor, ctx.campaign(), ctx.invitation());
+        if (current.getStatus() == TaskStatus.DONE) return current;
+        if (approvedDrafts == null || callerToken == null || callerToken.isBlank()
+                || !approvedDrafts.latestDraftApproved(taskId, ctx.campaign().getId(), ctx.invitation().getKocId(), callerToken)) {
+            throw new OperationNotPermittedException("Bản nháp mới nhất của nhiệm vụ chưa được duyệt");
+        }
+        return tx.inTransaction(() -> {
+            Task task = tasks.findById(taskId).orElseThrow(() -> new NotFoundException("Task", taskId));
+            Context fresh = load(task.getWorkspaceId());
+            Access.requireParticipant(actor, fresh.campaign(), fresh.invitation());
+            task.completeApprovedDraft();
             return tasks.save(task);
         });
     }

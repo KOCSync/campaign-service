@@ -83,6 +83,12 @@ public class WorkspaceController {
         return TaskResponse.from(collaboration.changeTaskStatus(JwtClaims.toActor(jwt), id, taskAction));
     }
 
+    @PostMapping("/tasks/{id}/sync-approved-draft")
+    @PreAuthorize("hasAnyRole('KOC', 'BUSINESS')")
+    public TaskResponse reconcileApprovedDraft(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
+        return TaskResponse.from(collaboration.reconcileApprovedDraft(JwtClaims.toActor(jwt), id, jwt.getTokenValue()));
+    }
+
 /** KOC: danh sách task của họ trên mọi workspace đang hoạt động — kèm campaignId/campaignName. */
     @GetMapping("/tasks/mine")
     @PreAuthorize("hasRole('KOC')")

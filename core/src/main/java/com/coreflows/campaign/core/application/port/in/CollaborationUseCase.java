@@ -31,6 +31,8 @@ public interface CollaborationUseCase {
 
     Task changeTaskStatus(Actor actor, UUID taskId, TaskAction action);
 
+    Task reconcileApprovedDraft(Actor actor, UUID taskId, String callerToken);
+
     Message sendMessage(Actor actor, UUID workspaceId, String message);
 
     PageResult<Message> listMessages(Actor actor, UUID workspaceId, PageQuery page);
