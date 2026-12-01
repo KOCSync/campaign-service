@@ -35,11 +35,6 @@ public class RecruitmentService implements RecruitmentUseCase {
     private final Clock clock;
 
     public RecruitmentService(CampaignRepositoryPort campaigns, InvitationRepositoryPort invitations,
-                              WorkspaceRepositoryPort workspaces, TransactionPort tx, Clock clock) {
-        this(campaigns, invitations, workspaces, tx, clock, KocEligibilityPort.ALLOW_ALL);
-    }
-
-    public RecruitmentService(CampaignRepositoryPort campaigns, InvitationRepositoryPort invitations,
                               WorkspaceRepositoryPort workspaces, TransactionPort tx, Clock clock,
                               KocEligibilityPort kocEligibility) {
         this.kocEligibility = kocEligibility;
@@ -57,7 +52,7 @@ public class RecruitmentService implements RecruitmentUseCase {
         Access.requireBusiness(actor);
         if (!kocEligibility.isEligible(kocId)) {
             throw new DomainRuleViolationException(
-                    "KOC is not eligible for invitations (profile incomplete or no verified social account)");
+                    "KOC requires approved KYC, a complete profile and a verified social account");
         }
         return tx.inTransaction(() -> {
             Campaign campaign = campaigns.findByIdForUpdate(campaignId)
@@ -105,6 +100,10 @@ public class RecruitmentService implements RecruitmentUseCase {
         return tx.inTransaction(() -> {
             Invitation invitation = load(invitationId);
             Access.requireKoc(actor, invitation);
+            if (!kocEligibility.isEligible(invitation.getKocId())) {
+                throw new DomainRuleViolationException(
+                        "KOC requires approved KYC, a complete profile and a verified social account");
+            }
             // Khoá campaign để 2 KOC accept cùng lúc không vượt required_koc_qty (BR-2.5)
             Campaign campaign = campaigns.findByIdForUpdate(invitation.getCampaignId())
                     .orElseThrow(() -> new NotFoundException("Campaign", invitation.getCampaignId()));
