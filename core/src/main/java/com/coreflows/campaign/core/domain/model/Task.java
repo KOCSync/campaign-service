@@ -61,6 +61,15 @@ public class Task {
         transition(TaskStatus.IN_PROGRESS, TaskStatus.SUBMITTED);
     }
 
+    public void reopenForRevision(Instant newDeadline, Instant now) {
+        if (newDeadline == null || !newDeadline.isAfter(now)
+                || (deadline != null && !newDeadline.isAfter(deadline))) {
+            throw new DomainRuleViolationException("Hạn nộp lại phải sau thời điểm hiện tại và hạn đang áp dụng");
+        }
+        transition(TaskStatus.IN_PROGRESS, TaskStatus.SUBMITTED, TaskStatus.OVERDUE, TaskStatus.IN_PROGRESS);
+        deadline = newDeadline;
+    }
+
     /** Business xác nhận hoàn thành (bài đăng hợp lệ — BR-4.3). */
     public void complete() {
         transition(TaskStatus.DONE, TaskStatus.SUBMITTED);

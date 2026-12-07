@@ -4,11 +4,13 @@ import com.coreflows.campaign.core.domain.model.Invitation;
 import com.coreflows.campaign.core.domain.model.Message;
 import com.coreflows.campaign.core.domain.model.Task;
 import com.coreflows.campaign.core.domain.model.Workspace;
+import com.coreflows.campaign.core.application.port.out.TaskRevisionRepositoryPort.Revision;
 
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -32,6 +34,12 @@ public interface CollaborationUseCase {
     Task changeTaskStatus(Actor actor, UUID taskId, TaskAction action);
 
     Task reconcileApprovedDraft(Actor actor, UUID taskId, String callerToken);
+
+    Task reopenRevision(Actor actor, UUID taskId, UUID draftId, Instant deadline, String callerToken);
+
+    Optional<Revision> taskRevision(Actor actor, UUID taskId, UUID draftId);
+
+    List<Revision> lateSubmissions(Actor actor, int limit, long offset);
 
     Message sendMessage(Actor actor, UUID workspaceId, String message);
 

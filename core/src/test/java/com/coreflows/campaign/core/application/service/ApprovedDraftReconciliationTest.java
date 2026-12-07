@@ -4,12 +4,17 @@ import com.coreflows.campaign.core.application.port.in.Actor;
 import com.coreflows.campaign.core.application.port.out.ApprovedDraftLookupPort;
 import com.coreflows.campaign.core.application.port.out.Repositories.*;
 import com.coreflows.campaign.core.application.port.out.TransactionPort;
+import com.coreflows.campaign.core.application.port.out.TaskRevisionRepositoryPort;
+import com.coreflows.campaign.core.application.port.out.TaskRevisionRepositoryPort.Revision;
+import com.coreflows.campaign.core.domain.exception.ConflictException;
 import com.coreflows.campaign.core.domain.exception.OperationNotPermittedException;
 import com.coreflows.campaign.core.domain.model.*;
 import org.junit.jupiter.api.Test;
 import java.lang.reflect.Proxy;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -57,6 +62,52 @@ class ApprovedDraftReconciliationTest {
     }
 
     private CollaborationService service(ApprovedDraftLookupPort lookup) {
+        return service(lookup, null);
+    }
+
+    @Test
+    void lateDraftReopensOnlyOnceAndKeepsTheDeadlineItMissed() {
+        var originalDeadline = task.getDeadline();
+        var submittedAt = originalDeadline.plusSeconds(900);
+        task.start();
+        task.markOverdueIfLate(submittedAt);
+        var draftId = UUID.randomUUID();
+        var rows = new ArrayList<Revision>();
+        var store = new TaskRevisionRepositoryPort() {
+            @Override public Optional<Revision> find(UUID id) {
+                return rows.stream().filter(row -> row.draftId().equals(id)).findFirst();
+            }
+            @Override public void save(Revision revision) { rows.add(revision); }
+            @Override public List<Revision> listLateSubmissions(int limit, long offset) { return rows; }
+        };
+        var lookup = new ApprovedDraftLookupPort() {
+            @Override public boolean latestDraftApproved(UUID taskId, UUID campaignId, UUID kocId, String token) {
+                return false;
+            }
+            @Override public Optional<RevisionDraft> latestRevision(UUID taskId, UUID campaignId, UUID kocId, String token) {
+                return Optional.of(new RevisionDraft(draftId, submittedAt));
+            }
+        };
+        var service = service(lookup, store);
+        var business = new Actor(UUID.randomUUID(), UserRole.BUSINESS, businessId, null);
+        var newDeadline = originalDeadline.plusSeconds(7200);
+
+        assertThatThrownBy(() -> service.reopenRevision(owner, task.getId(), draftId, newDeadline, "jwt"))
+                .isInstanceOf(OperationNotPermittedException.class);
+        assertThatThrownBy(() -> service.reopenRevision(business, task.getId(), UUID.randomUUID(), newDeadline, "jwt"))
+                .isInstanceOf(ConflictException.class);
+        assertThat(service.reopenRevision(business, task.getId(), draftId, newDeadline, "jwt").getStatus())
+                .isEqualTo(TaskStatus.IN_PROGRESS);
+        service.reopenRevision(business, task.getId(), draftId, newDeadline, "jwt");
+        assertThat(task.getDeadline()).isEqualTo(newDeadline);
+        assertThat(rows).singleElement().satisfies(record -> {
+            assertThat(record.previousDeadline()).isEqualTo(originalDeadline);
+            assertThat(record.submittedAt()).isEqualTo(submittedAt);
+            assertThat(record.kocId()).isEqualTo(kocId);
+        });
+    }
+
+    private CollaborationService service(ApprovedDraftLookupPort lookup, TaskRevisionRepositoryPort revisions) {
         var campaigns = stub(CampaignRepositoryPort.class, Optional.of(campaign));
         var invitations = stub(InvitationRepositoryPort.class, Optional.of(invitation));
         var workspaces = stub(WorkspaceRepositoryPort.class, Optional.of(workspace));
@@ -67,7 +118,7 @@ class ApprovedDraftReconciliationTest {
             @Override public <T> T inTransaction(Supplier<T> action) { return action.get(); }
         };
         return new CollaborationService(campaigns, invitations, workspaces, tasks, null, tx,
-                null, null, Clock.systemUTC(), lookup);
+                null, null, Clock.fixed(now, ZoneOffset.UTC), lookup, revisions);
     }
 
     private static <T> T stub(Class<T> type, Object result) {

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="20261207000000-task-revisions" author="kocsync">
+        <sql>
+            CREATE TABLE task_revisions (
+                draft_id uuid PRIMARY KEY,
+                task_id uuid NOT NULL,
+                campaign_id uuid NOT NULL,
+                koc_id uuid NOT NULL,
+                business_user_id uuid NOT NULL,
+                task_title text NOT NULL,
+                previous_deadline timestamptz,
+                new_deadline timestamptz NOT NULL,
+                submitted_at timestamptz NOT NULL,
+                recorded_at timestamptz NOT NULL
+            );
+            CREATE INDEX idx_task_revisions_late ON task_revisions (recorded_at DESC, draft_id DESC)
+                WHERE submitted_at &gt; previous_deadline;
+        </sql>
+    </changeSet>
+</databaseChangeLog>

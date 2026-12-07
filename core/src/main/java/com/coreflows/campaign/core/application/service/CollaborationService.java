@@ -13,6 +13,9 @@ import com.coreflows.campaign.core.application.port.out.Repositories.MessageRepo
 import com.coreflows.campaign.core.application.port.out.Repositories.TaskRepositoryPort;
 import com.coreflows.campaign.core.application.port.out.Repositories.WorkspaceRepositoryPort;
 import com.coreflows.campaign.core.application.port.out.TransactionPort;
+import com.coreflows.campaign.core.application.port.out.TaskRevisionRepositoryPort;
+import com.coreflows.campaign.core.application.port.out.TaskRevisionRepositoryPort.Revision;
+import com.coreflows.campaign.core.domain.exception.ConflictException;
 import com.coreflows.campaign.core.domain.exception.NotFoundException;
 import com.coreflows.campaign.core.domain.exception.OperationNotPermittedException;
 import com.coreflows.campaign.core.domain.model.Campaign;
@@ -29,6 +32,7 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.logging.Logger;
 import java.util.stream.Collectors;
@@ -48,6 +52,7 @@ public class CollaborationService implements CollaborationUseCase {
     private final NotificationPort notification;
     private final Clock clock;
     private ApprovedDraftLookupPort approvedDrafts;
+    private TaskRevisionRepositoryPort revisions;
 
     public CollaborationService(CampaignRepositoryPort campaigns, InvitationRepositoryPort invitations,
                                 WorkspaceRepositoryPort workspaces, TaskRepositoryPort tasks,
@@ -72,6 +77,15 @@ public class CollaborationService implements CollaborationUseCase {
                                 Clock clock, ApprovedDraftLookupPort approvedDrafts) {
         this(campaigns, invitations, workspaces, tasks, messages, tx, identity, notification, clock);
         this.approvedDrafts = approvedDrafts;
+    }
+
+    public CollaborationService(CampaignRepositoryPort campaigns, InvitationRepositoryPort invitations,
+                                WorkspaceRepositoryPort workspaces, TaskRepositoryPort tasks,
+                                MessageRepositoryPort messages, TransactionPort tx,
+                                IdentityInternalPort identity, NotificationPort notification,
+                                Clock clock, ApprovedDraftLookupPort approvedDrafts, TaskRevisionRepositoryPort revisions) {
+        this(campaigns, invitations, workspaces, tasks, messages, tx, identity, notification, clock, approvedDrafts);
+        this.revisions = revisions;
     }
 
     @Override
@@ -119,7 +133,7 @@ public class CollaborationService implements CollaborationUseCase {
     @Override
     public Task changeTaskStatus(Actor actor, UUID taskId, TaskAction action) {
         return tx.inTransaction(() -> {
-            Task task = tasks.findById(taskId).orElseThrow(() -> new NotFoundException("Task", taskId));
+            Task task = tasks.findByIdForUpdate(taskId).orElseThrow(() -> new NotFoundException("Task", taskId));
             Context ctx = load(task.getWorkspaceId());
             ctx.workspace().requireActive();
             switch (action) {
@@ -146,6 +160,71 @@ public class CollaborationService implements CollaborationUseCase {
             }
             return tasks.save(task);
         });
+    }
+
+    @Override
+    public Task reopenRevision(Actor actor, UUID taskId, UUID draftId, Instant deadline, String callerToken) {
+        Task current = tasks.findById(taskId).orElseThrow(() -> new NotFoundException("Task", taskId));
+        Context ctx = load(current.getWorkspaceId());
+        Access.requireOwner(actor, ctx.campaign());
+        var revision = revisions.find(draftId);
+        if (revision.isPresent()) return repeatedRevision(current, revision.get(), deadline);
+
+        UUID campaignId = ctx.campaign().getId();
+        UUID kocId = ctx.invitation().getKocId();
+        var draft = approvedDrafts.latestRevision(taskId, campaignId, kocId, callerToken)
+                .filter(item -> item.id().equals(draftId))
+                .orElseThrow(() -> new ConflictException("Bản nháp mới nhất chưa được yêu cầu sửa hoặc đã thay đổi"));
+
+        record Update(Task task, boolean created) {}
+        var update = tx.inTransaction(() -> {
+            var task = tasks.findByIdForUpdate(taskId).orElseThrow(() -> new NotFoundException("Task", taskId));
+            var recorded = revisions.find(draftId);
+            if (recorded.isPresent()) return new Update(repeatedRevision(task, recorded.get(), deadline), false);
+            ctx.workspace().requireActive();
+            var previousDeadline = task.getDeadline();
+            var now = clock.instant();
+            task.reopenForRevision(deadline, now);
+            revisions.save(new Revision(draftId, taskId, campaignId, kocId, actor.userId(),
+                    task.getTitle(), previousDeadline, deadline, draft.submittedAt(), now));
+            return new Update(tasks.save(task), true);
+        });
+        if (update.created()) notifyRevision(ctx, update.task());
+        return update.task();
+    }
+
+    private Task repeatedRevision(Task task, Revision revision, Instant deadline) {
+        if (!task.getId().equals(revision.taskId()) || !revision.newDeadline().equals(deadline)) {
+            throw new ConflictException("Bản nháp đã có hạn nộp lại");
+        }
+        return task;
+    }
+
+    @Override
+    public Optional<Revision> taskRevision(Actor actor, UUID taskId, UUID draftId) {
+        var task = tasks.findById(taskId).orElseThrow(() -> new NotFoundException("Task", taskId));
+        Access.requireOwner(actor, load(task.getWorkspaceId()).campaign());
+        return revisions.find(draftId).filter(revision -> revision.taskId().equals(taskId));
+    }
+
+    private void notifyRevision(Context ctx, Task task) {
+        try {
+            var koc = identity.userIdAndEmailByKocProfile(ctx.invitation().getKocId());
+            if (koc != null && koc.userId() != null) {
+                notification.notify(koc.userId(), "Có yêu cầu sửa bản nháp",
+                        "Doanh nghiệp đã đặt hạn nộp lại cho nhiệm vụ \"" + task.getTitle() + "\". Mở workspace để xem chi tiết.",
+                        "SYSTEM", koc.email(), Map.of("workspaceId", task.getWorkspaceId().toString(),
+                                "campaignId", ctx.campaign().getId().toString(), "taskId", task.getId().toString()));
+            }
+        } catch (Exception e) {
+            log.warning("Unable to notify about task revision " + task.getId() + ": " + e.getClass().getSimpleName());
+        }
+    }
+
+    @Override
+    public List<Revision> lateSubmissions(Actor actor, int limit, long offset) {
+        if (!actor.isStaff()) throw new OperationNotPermittedException("Chỉ kiểm duyệt viên được xem bản ghi nộp trễ");
+        return revisions.listLateSubmissions(limit, offset);
     }
 
     @Override
