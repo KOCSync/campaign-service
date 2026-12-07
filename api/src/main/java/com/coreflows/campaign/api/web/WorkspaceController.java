@@ -20,6 +20,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -77,7 +78,24 @@ public class WorkspaceController {
                 request.description(), request.deadline(), request.weightPercent()));
     }
 
-    /** Mô hình task_weighted: đổi tỷ lệ % thù lao của task (tổng các task của KOC ≤ 100%), trước khi chốt điểm. */
+    /** Sửa nhiệm vụ KOC chưa bắt đầu (tiêu đề, mô tả, hạn, tỷ lệ %). */
+    @PutMapping("/tasks/{id}")
+    @PreAuthorize("hasRole('BUSINESS')")
+    public TaskResponse updateTask(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id,
+                                   @Valid @RequestBody TaskRequest request) {
+        return TaskResponse.from(collaboration.updateTask(JwtClaims.toActor(jwt), id, request.title(),
+                request.description(), request.deadline(), request.weightPercent()));
+    }
+
+    /** Xoá nhiệm vụ KOC chưa bắt đầu. */
+    @DeleteMapping("/tasks/{id}")
+    @PreAuthorize("hasRole('BUSINESS')")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void deleteTask(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
+        collaboration.deleteTask(JwtClaims.toActor(jwt), id);
+    }
+
+    /** Đổi tỷ lệ % thù lao của task (tổng các task của KOC ≤ 100%), trước khi chốt điểm. */
     @PutMapping("/tasks/{id}/weight")
     @PreAuthorize("hasRole('BUSINESS')")
     public TaskResponse changeTaskWeight(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id,

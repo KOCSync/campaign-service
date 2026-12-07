@@ -122,6 +122,29 @@ class TaskWeightedPaymentTest {
     }
 
     @Test
+    void businessEditsAndDeletesOnlyTasksNotStarted() {
+        var service = service(PaymentModel.FIXED);
+        UUID ws = workspace.getId();
+        Task a = service.createTask(business, ws, "A", null, deadline(), new BigDecimal("60"));
+        Task b = service.createTask(business, ws, "B", null, deadline(), new BigDecimal("40"));
+
+        Task edited = service.updateTask(business, a.getId(), "A mới", "mô tả", deadline(), new BigDecimal("50"));
+        assertThat(edited.getTitle()).isEqualTo("A mới");
+        assertThat(edited.getWeightPercent()).isEqualByComparingTo("50");
+        assertThatThrownBy(() -> service.updateTask(business, a.getId(), "A", null, deadline(), new BigDecimal("61")))
+                .hasMessageContaining("vượt 100%");
+        assertThat(a.getTitle()).isEqualTo("A mới"); // lỗi tổng % thì không đổi gì
+
+        b.start();
+        assertThatThrownBy(() -> service.updateTask(business, b.getId(), "B", null, deadline(), new BigDecimal("40")))
+                .hasMessageContaining("chưa bắt đầu");
+        assertThatThrownBy(() -> service.deleteTask(business, b.getId())).hasMessageContaining("chưa bắt đầu");
+
+        service.deleteTask(business, a.getId());
+        assertThat(tasks).extracting(Task::getId).containsExactly(b.getId());
+    }
+
+    @Test
     void weightKeepsAtMostTwoDecimals() {
         assertThat(Task.validWeight(new BigDecimal("33.330"))).isEqualByComparingTo("33.33");
         assertThatThrownBy(() -> Task.validWeight(new BigDecimal("33.333")))
@@ -161,6 +184,10 @@ class TaskWeightedPaymentTest {
                         yield t;
                     }
                     case "findByWorkspaceId" -> List.copyOf(tasks);
+                    case "delete" -> {
+                        tasks.removeIf(x -> x.getId().equals(args[0]));
+                        yield null;
+                    }
                     case "findById", "findByIdForUpdate" ->
                             tasks.stream().filter(t -> t.getId().equals(args[0])).findFirst();
                     default -> throw new UnsupportedOperationException(method.getName());
