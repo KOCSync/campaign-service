@@ -59,15 +59,32 @@ class TaskWeightedPaymentTest {
     }
 
     @Test
-    void fixedPriceCampaignIgnoresWeightAndRejectsScoring() {
+    void fixedPriceCampaignNeedsWeightsTotal100ButNoScoring() {
         var service = service(PaymentModel.FIXED);
-        Task task = service.createTask(business, workspace.getId(), "Video", null, deadline(), new BigDecimal("50"));
-        assertThat(task.getWeightPercent()).isNull();
+        UUID ws = workspace.getId();
+        assertThatThrownBy(() -> service.createTask(business, ws, "Video", null, deadline(), null))
+                .isInstanceOf(DomainRuleViolationException.class).hasMessageContaining("tỷ lệ");
+        Task task = service.createTask(business, ws, "Video", null, deadline(), new BigDecimal("50"));
+        assertThat(task.getWeightPercent()).isEqualByComparingTo("50");
+        assertThatThrownBy(() -> service.createTask(business, ws, "Story", null, deadline(), new BigDecimal("60")))
+                .isInstanceOf(DomainRuleViolationException.class).hasMessageContaining("còn lại 50%");
         done(task);
         assertThatThrownBy(() -> service.scoreTask(business, task.getId(), 8))
                 .isInstanceOf(DomainRuleViolationException.class).hasMessageContaining("giá cố định");
-        assertThatThrownBy(() -> service.finalizeScores(business, workspace.getId()))
-                .isInstanceOf(DomainRuleViolationException.class);
+        assertThatThrownBy(() -> service.finalizeScores(business, ws)).hasMessageContaining("đúng 100%");
+
+        // Task chưa xong vẫn chốt được (tính 0%); chốt rồi thì khoá tỷ lệ.
+        service.createTask(business, ws, "Story", null, deadline(), new BigDecimal("50"));
+        assertThat(service.finalizeScores(business, ws).workspace().isScoresFinalized()).isTrue();
+        assertThatThrownBy(() -> service.changeTaskWeight(business, task.getId(), BigDecimal.TEN))
+                .hasMessageContaining("đã được chốt");
+    }
+
+    @Test
+    void legacyFixedTasksWithoutWeightsCanStillBeFinalized() {
+        var service = service(PaymentModel.FIXED);
+        tasks.add(Task.create(workspace.getId(), "Cũ", null, deadline()));
+        assertThat(service.finalizeScores(business, workspace.getId()).workspace().isScoresFinalized()).isTrue();
     }
 
     @Test
