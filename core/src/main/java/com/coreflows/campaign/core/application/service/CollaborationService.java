@@ -125,16 +125,13 @@ public class CollaborationService implements CollaborationUseCase {
             Context ctx = loadForUpdate(workspaceId);
             Access.requireOwner(actor, ctx.campaign());
             ctx.workspace().requireActive();
-            BigDecimal weight = null;
-            if (isTaskWeighted(ctx.campaign())) {
-                ctx.workspace().requireScoresOpen();
-                if (weightPercent == null) {
-                    throw new DomainRuleViolationException(
-                            "Chiến dịch trả theo tỷ lệ task: nhập tỷ lệ % thù lao cho nhiệm vụ");
-                }
-                weight = Task.validWeight(weightPercent);
-                requireWeightTotal(workspaceId, null, weight);
+            // Cả hai mô hình chi trả: mỗi nhiệm vụ một tỷ lệ % thù lao, tổng các nhiệm vụ của KOC ≤ 100%.
+            ctx.workspace().requireScoresOpen();
+            if (weightPercent == null) {
+                throw new DomainRuleViolationException("Nhập tỷ lệ % thù lao cho nhiệm vụ");
             }
+            BigDecimal weight = Task.validWeight(weightPercent);
+            requireWeightTotal(workspaceId, null, weight);
             return tasks.save(Task.create(workspaceId, title, description, deadline, weight));
         });
     }
@@ -145,7 +142,6 @@ public class CollaborationService implements CollaborationUseCase {
             Task task = tasks.findByIdForUpdate(taskId).orElseThrow(() -> new NotFoundException("Task", taskId));
             Context ctx = loadForUpdate(task.getWorkspaceId());
             Access.requireOwner(actor, ctx.campaign());
-            requireTaskWeighted(ctx.campaign());
             ctx.workspace().requireScoresOpen();
             BigDecimal weight = Task.validWeight(weightPercent);
             requireWeightTotal(task.getWorkspaceId(), taskId, weight);
@@ -172,7 +168,6 @@ public class CollaborationService implements CollaborationUseCase {
         return tx.inTransaction(() -> {
             Context ctx = loadForUpdate(workspaceId);
             Access.requireOwner(actor, ctx.campaign());
-            requireTaskWeighted(ctx.campaign());
             if (ctx.workspace().isScoresFinalized()) {
                 return ctx.view();
             }
@@ -180,16 +175,23 @@ public class CollaborationService implements CollaborationUseCase {
             if (list.isEmpty()) {
                 throw new DomainRuleViolationException("KOC chưa có nhiệm vụ nào");
             }
-            long notDone = list.stream().filter(t -> t.getStatus() != TaskStatus.DONE).count();
-            if (notDone > 0) {
-                throw new DomainRuleViolationException("Còn " + notDone + " nhiệm vụ chưa hoàn thành");
+            // Giá cố định: chỉ khoá tỷ lệ (nhiệm vụ xong ăn đủ %, chưa xong 0%) — payment-service gọi trước khi chi.
+            if (isTaskWeighted(ctx.campaign())) {
+                long notDone = list.stream().filter(t -> t.getStatus() != TaskStatus.DONE).count();
+                if (notDone > 0) {
+                    throw new DomainRuleViolationException("Còn " + notDone + " nhiệm vụ chưa hoàn thành");
+                }
+                long unscored = list.stream().filter(t -> t.getScore() == null).count();
+                if (unscored > 0) {
+                    throw new DomainRuleViolationException("Còn " + unscored + " nhiệm vụ chưa chấm điểm");
+                }
             }
-            long unscored = list.stream().filter(t -> t.getScore() == null).count();
-            if (unscored > 0) {
-                throw new DomainRuleViolationException("Còn " + unscored + " nhiệm vụ chưa chấm điểm");
-            }
+            boolean legacyFixed = !isTaskWeighted(ctx.campaign())
+                    && list.stream().allMatch(t -> t.getWeightPercent() == null);
             BigDecimal total = weightTotal(list, null);
-            if (list.stream().anyMatch(t -> t.getWeightPercent() == null) || total.compareTo(Task.FULL_WEIGHT) != 0) {
+            // Dữ liệu cũ (giá cố định, chưa nhiệm vụ nào có tỷ lệ) vẫn chốt được — trả như trước: xong hết = 100%.
+            if (!legacyFixed && (list.stream().anyMatch(t -> t.getWeightPercent() == null)
+                    || total.compareTo(Task.FULL_WEIGHT) != 0)) {
                 throw new DomainRuleViolationException("Tổng tỷ lệ các nhiệm vụ phải đúng 100% (hiện tại "
                         + total.stripTrailingZeros().toPlainString() + "%)");
             }

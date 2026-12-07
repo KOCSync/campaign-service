@@ -28,19 +28,19 @@ public interface CollaborationUseCase {
     /** Business đổi điều khoản → KOC phải xác nhận lại (BR-10.2). */
     WorkspaceView reviseTerms(Actor actor, UUID workspaceId, String termsVersion);
 
-    /** {@code weightPercent}: bắt buộc khi campaign trả theo tỷ lệ task, bỏ qua khi trả giá cố định. */
+    /** {@code weightPercent}: bắt buộc với mọi mô hình chi trả; tổng các task của KOC ≤ 100%. */
     Task createTask(Actor actor, UUID workspaceId, String title, String description, Instant deadline,
                     BigDecimal weightPercent);
 
-    /** Business đổi tỷ lệ % của task (mô hình task_weighted, trước khi chốt điểm). Tổng các task ≤ 100%. */
+    /** Business đổi tỷ lệ % của task (trước khi chốt). Tổng các task ≤ 100%. */
     Task changeTaskWeight(Actor actor, UUID taskId, BigDecimal weightPercent);
 
     /** Business chấm điểm số nguyên 0–10 cho task DONE (mô hình task_weighted, trước khi chốt điểm). */
     Task scoreTask(Actor actor, UUID taskId, int score);
 
     /**
-     * Business chốt điểm workspace (mô hình task_weighted): mọi task DONE + có điểm, tổng tỷ lệ = 100%.
-     * Sau khi chốt không sửa tỷ lệ / điểm được nữa. payment-service gọi trước khi tạo lệnh chi; chạy lại không lỗi.
+     * Chốt workspace trước khi chi: tổng tỷ lệ = 100%; mô hình task_weighted thêm điều kiện mọi task DONE + có điểm
+     * (giá cố định: task chưa xong tính 0%). Sau khi chốt không sửa tỷ lệ / điểm, không thêm task được nữa. payment-service gọi trước khi tạo lệnh chi; chạy lại không lỗi.
      */
     WorkspaceView finalizeScores(Actor actor, UUID workspaceId);
 

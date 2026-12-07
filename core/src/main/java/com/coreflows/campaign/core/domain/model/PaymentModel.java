@@ -6,7 +6,8 @@ import java.util.Set;
 /**
  * Mô hình chi trả (BR-7.2) — hardcode trong service, không phải master data.
  * <ul>
- *   <li>{@link #FIXED}: KOC nhận đủ thù lao của lời mời khi xong hết task.</li>
+ *   <li>{@link #FIXED}: mỗi task chiếm một tỷ lệ % thù lao (tổng 100%); task xong nhận đủ phần đó, chưa xong 0% —
+ *       không chấm điểm.</li>
  *   <li>{@link #TASK_WEIGHTED}: mỗi task chiếm một tỷ lệ % thù lao (tổng các task của KOC = 100%);
  *       Business chấm điểm 0–10 cho từng task, KOC nhận {@code thù lao × Σ(% × điểm / 10)}.</li>
  * </ul>
