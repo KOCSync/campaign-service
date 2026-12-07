@@ -13,6 +13,7 @@ import com.coreflows.campaign.core.application.port.in.CollaborationUseCase;
 import com.coreflows.campaign.core.application.port.in.CollaborationUseCase.TaskAction;
 import com.coreflows.campaign.core.application.port.in.PageQuery;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -25,7 +26,10 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
+import com.coreflows.campaign.core.application.port.out.TaskRevisionRepositoryPort.Revision;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
@@ -88,6 +92,40 @@ public class WorkspaceController {
     public TaskResponse reconcileApprovedDraft(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
         return TaskResponse.from(collaboration.reconcileApprovedDraft(JwtClaims.toActor(jwt), id, jwt.getTokenValue()));
     }
+
+    @PostMapping("/tasks/{id}/reopen-revision")
+    @PreAuthorize("hasRole('BUSINESS')")
+    public TaskResponse reopenRevision(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id,
+                                       @Valid @RequestBody ReopenRevisionRequest request) {
+        return TaskResponse.from(collaboration.reopenRevision(JwtClaims.toActor(jwt), id,
+                request.draftId(), request.deadline(), jwt.getTokenValue()));
+    }
+
+    @GetMapping("/tasks/{id}/revision-deadline")
+    @PreAuthorize("hasRole('BUSINESS')")
+    public RevisionDeadlineResponse revisionDeadline(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id,
+                                                      @RequestParam UUID draftId) {
+        return new RevisionDeadlineResponse(collaboration.taskRevision(JwtClaims.toActor(jwt), id, draftId)
+                .map(Revision::newDeadline).orElse(null));
+    }
+
+    @GetMapping("/tasks/late-submissions")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MODERATOR')")
+    public LateSubmissionPage lateSubmissions(@AuthenticationPrincipal Jwt jwt,
+                                               @RequestParam(defaultValue = "0") int page,
+                                               @RequestParam(defaultValue = "20") int size) {
+        if (page < 0 || size < 1 || size > 100) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid page or size");
+        }
+        var rows = collaboration.lateSubmissions(JwtClaims.toActor(jwt), size + 1, (long) page * size);
+        return new LateSubmissionPage(rows.subList(0, Math.min(size, rows.size())), rows.size() > size);
+    }
+
+    public record ReopenRevisionRequest(@NotNull UUID draftId, @NotNull Instant deadline) {}
+
+    public record RevisionDeadlineResponse(Instant deadline) {}
+
+    public record LateSubmissionPage(List<Revision> items, boolean hasMore) {}
 
 /** KOC: danh sách task của họ trên mọi workspace đang hoạt động — kèm campaignId/campaignName. */
     @GetMapping("/tasks/mine")

@@ -117,8 +117,13 @@ final class JpaRepositories {
 
     interface TaskJpaRepository extends JpaRepository<TaskJpaEntity, UUID> {
 
+        @Lock(LockModeType.PESSIMISTIC_WRITE)
+        @Query("select t from TaskJpaEntity t where t.id = :id")
+        Optional<TaskJpaEntity> findByIdForUpdate(@Param("id") UUID id);
+
         List<TaskJpaEntity> findByWorkspaceIdOrderByCreatedAt(UUID workspaceId);
 
+        @Lock(LockModeType.PESSIMISTIC_WRITE)
         List<TaskJpaEntity> findByStatusInAndDeadlineBefore(Collection<String> statuses, Instant now);
 
         @Query("""

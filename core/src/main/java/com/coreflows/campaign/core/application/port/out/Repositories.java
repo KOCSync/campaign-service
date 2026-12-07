@@ -85,6 +85,7 @@ public final class Repositories {
     }
 
     public interface TaskRepositoryPort {
+        default Optional<Task> findByIdForUpdate(UUID id) { return findById(id); }
 
         Optional<Task> findById(UUID id);
 

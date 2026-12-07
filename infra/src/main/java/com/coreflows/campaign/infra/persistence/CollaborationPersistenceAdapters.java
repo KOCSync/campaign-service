@@ -239,6 +239,11 @@ final class CollaborationPersistenceAdapters {
         }
 
         @Override
+        public Optional<Task> findByIdForUpdate(UUID id) {
+            return repository.findByIdForUpdate(id).map(TaskAdapter::toDomain);
+        }
+
+        @Override
         public List<Task> findByWorkspaceId(UUID workspaceId) {
             return repository.findByWorkspaceIdOrderByCreatedAt(workspaceId).stream().map(TaskAdapter::toDomain)
                     .toList();

@@ -9,7 +9,9 @@ import org.springframework.web.client.RestClientException;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
+import java.time.Instant;
 
 @Component
 public class ApprovedDraftHttpAdapter implements ApprovedDraftLookupPort {
@@ -26,6 +28,18 @@ public class ApprovedDraftHttpAdapter implements ApprovedDraftLookupPort {
 
     @Override
     public boolean latestDraftApproved(UUID taskId, UUID campaignId, UUID kocId, String callerToken) {
+        return "APPROVED".equalsIgnoreCase(String.valueOf(latest(taskId, campaignId, kocId, callerToken).get("status")));
+    }
+
+    @Override
+    public Optional<RevisionDraft> latestRevision(UUID taskId, UUID campaignId, UUID kocId, String callerToken) {
+        var draft = latest(taskId, campaignId, kocId, callerToken);
+        if (!"REVISION_REQUESTED".equalsIgnoreCase(String.valueOf(draft.get("status")))) return Optional.empty();
+        return Optional.of(new RevisionDraft(UUID.fromString(String.valueOf(draft.get("id"))),
+                Instant.parse(String.valueOf(draft.get("submittedAt")))));
+    }
+
+    private Map<?, ?> latest(UUID taskId, UUID campaignId, UUID kocId, String callerToken) {
         if (baseUrl.isBlank()) throw new IllegalStateException("Chưa cấu hình kết nối content-service");
         final List<?> rows;
         try {
@@ -36,7 +50,7 @@ public class ApprovedDraftHttpAdapter implements ApprovedDraftLookupPort {
         }
         if (rows == null) throw new IllegalStateException("Không nhận được dữ liệu bản nháp");
         int latestVersion = -1;
-        String latestStatus = null;
+        Map<?, ?> latest = Map.of();
         for (Object row : rows) {
             if (!(row instanceof Map<?, ?> draft)) throw new IllegalStateException("Dữ liệu bản nháp không hợp lệ");
             if (taskId.toString().equals(String.valueOf(draft.get("taskId")))
@@ -47,12 +61,12 @@ public class ApprovedDraftHttpAdapter implements ApprovedDraftLookupPort {
                 }
                 if (version.intValue() > latestVersion) {
                     latestVersion = version.intValue();
-                    latestStatus = String.valueOf(draft.get("status"));
+                    latest = draft;
                 } else if (version.intValue() == latestVersion) {
                     throw new IllegalStateException("Phiên bản bản nháp không duy nhất");
                 }
             }
         }
-        return "APPROVED".equalsIgnoreCase(latestStatus);
+        return latest;
     }
 }
