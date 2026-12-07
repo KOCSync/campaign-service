@@ -157,6 +157,11 @@ final class CollaborationPersistenceAdapters {
         }
 
         @Override
+        public Optional<Workspace> findByIdForUpdate(UUID id) {
+            return workspaces.findByIdForUpdate(id).map(this::toDomain);
+        }
+
+        @Override
         public List<Workspace> findByCampaignId(UUID campaignId) {
             return workspaces.findByCampaignId(campaignId).stream().map(this::toDomain).toList();
         }
@@ -183,6 +188,7 @@ final class CollaborationPersistenceAdapters {
             WorkspaceJpaEntity e = workspaces.findById(workspace.getId())
                     .orElseGet(() -> new WorkspaceJpaEntity(workspace.getId(), workspace.getInvitationId()));
             e.setStatus(workspace.getStatus().code());
+            e.setScoresFinalizedAt(workspace.getScoresFinalizedAt());
             workspaces.save(e);
 
             Map<UUID, AgreementJpaEntity> existing = agreements.findByWorkspaceIdOrderByCreatedAt(workspace.getId())
@@ -216,7 +222,7 @@ final class CollaborationPersistenceAdapters {
                             a.getConfirmedAt(), a.toAuditInfo()))
                     .toList();
             return Workspace.restore(e.getId(), e.getInvitationId(), WorkspaceStatus.fromCode(e.getStatus()), list,
-                    e.toAuditInfo());
+                    e.getScoresFinalizedAt(), e.toAuditInfo());
         }
     }
 
@@ -277,12 +283,14 @@ final class CollaborationPersistenceAdapters {
             e.setDescription(task.getDescription());
             e.setDeadline(task.getDeadline());
             e.setStatus(task.getStatus().code());
+            e.setWeightPercent(task.getWeightPercent());
+            e.setScore(task.getScore());
             return toDomain(repository.saveAndFlush(e));
         }
 
         private static Task toDomain(TaskJpaEntity e) {
             return Task.restore(e.getId(), e.getWorkspaceId(), e.getTitle(), e.getDescription(), e.getDeadline(),
-                    TaskStatus.fromCode(e.getStatus()), e.toAuditInfo());
+                    TaskStatus.fromCode(e.getStatus()), e.getWeightPercent(), e.getScore(), e.toAuditInfo());
         }
     }
 

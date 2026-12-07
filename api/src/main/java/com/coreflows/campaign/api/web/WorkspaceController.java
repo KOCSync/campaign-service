@@ -7,6 +7,8 @@ import com.coreflows.campaign.api.web.dto.Dtos.PageResponse;
 import com.coreflows.campaign.api.web.dto.Dtos.ReviseTermsRequest;
 import com.coreflows.campaign.api.web.dto.Dtos.TaskRequest;
 import com.coreflows.campaign.api.web.dto.Dtos.TaskResponse;
+import com.coreflows.campaign.api.web.dto.Dtos.TaskScoreRequest;
+import com.coreflows.campaign.api.web.dto.Dtos.TaskWeightRequest;
 import com.coreflows.campaign.api.web.dto.Dtos.TaskWithCampaignResponse;
 import com.coreflows.campaign.api.web.dto.Dtos.WorkspaceResponse;
 import com.coreflows.campaign.core.application.port.in.CollaborationUseCase;
@@ -21,6 +23,7 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -71,7 +74,30 @@ public class WorkspaceController {
     public TaskResponse createTask(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id,
                                    @Valid @RequestBody TaskRequest request) {
         return TaskResponse.from(collaboration.createTask(JwtClaims.toActor(jwt), id, request.title(),
-                request.description(), request.deadline()));
+                request.description(), request.deadline(), request.weightPercent()));
+    }
+
+    /** Mô hình task_weighted: đổi tỷ lệ % thù lao của task (tổng các task của KOC ≤ 100%), trước khi chốt điểm. */
+    @PutMapping("/tasks/{id}/weight")
+    @PreAuthorize("hasRole('BUSINESS')")
+    public TaskResponse changeTaskWeight(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id,
+                                         @Valid @RequestBody TaskWeightRequest request) {
+        return TaskResponse.from(collaboration.changeTaskWeight(JwtClaims.toActor(jwt), id, request.weightPercent()));
+    }
+
+    /** Mô hình task_weighted: chấm điểm 0–10 cho task DONE; chấm lại được tới khi chốt điểm. */
+    @PutMapping("/tasks/{id}/score")
+    @PreAuthorize("hasRole('BUSINESS')")
+    public TaskResponse scoreTask(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id,
+                                  @Valid @RequestBody TaskScoreRequest request) {
+        return TaskResponse.from(collaboration.scoreTask(JwtClaims.toActor(jwt), id, request.score()));
+    }
+
+    /** Mô hình task_weighted: chốt điểm (mọi task DONE + có điểm, tổng 100%). payment-service cũng gọi trước khi chi. */
+    @PostMapping("/workspaces/{id}/scores/finalize")
+    @PreAuthorize("hasRole('BUSINESS')")
+    public WorkspaceResponse finalizeScores(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
+        return WorkspaceResponse.from(collaboration.finalizeScores(JwtClaims.toActor(jwt), id));
     }
 
     @GetMapping("/workspaces/{id}/tasks")

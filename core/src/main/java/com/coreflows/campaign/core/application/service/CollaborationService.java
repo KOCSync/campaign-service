@@ -16,15 +16,18 @@ import com.coreflows.campaign.core.application.port.out.TransactionPort;
 import com.coreflows.campaign.core.application.port.out.TaskRevisionRepositoryPort;
 import com.coreflows.campaign.core.application.port.out.TaskRevisionRepositoryPort.Revision;
 import com.coreflows.campaign.core.domain.exception.ConflictException;
+import com.coreflows.campaign.core.domain.exception.DomainRuleViolationException;
 import com.coreflows.campaign.core.domain.exception.NotFoundException;
 import com.coreflows.campaign.core.domain.exception.OperationNotPermittedException;
 import com.coreflows.campaign.core.domain.model.Campaign;
 import com.coreflows.campaign.core.domain.model.Invitation;
 import com.coreflows.campaign.core.domain.model.Message;
+import com.coreflows.campaign.core.domain.model.PaymentModel;
 import com.coreflows.campaign.core.domain.model.Task;
 import com.coreflows.campaign.core.domain.model.TaskStatus;
 import com.coreflows.campaign.core.domain.model.Workspace;
 
+import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -116,11 +119,110 @@ public class CollaborationService implements CollaborationUseCase {
     }
 
     @Override
-    public Task createTask(Actor actor, UUID workspaceId, String title, String description, Instant deadline) {
-        Context ctx = load(workspaceId);
-        Access.requireOwner(actor, ctx.campaign());
-        ctx.workspace().requireActive();
-        return tasks.save(Task.create(workspaceId, title, description, deadline));
+    public Task createTask(Actor actor, UUID workspaceId, String title, String description, Instant deadline,
+                           BigDecimal weightPercent) {
+        return tx.inTransaction(() -> {
+            Context ctx = loadForUpdate(workspaceId);
+            Access.requireOwner(actor, ctx.campaign());
+            ctx.workspace().requireActive();
+            BigDecimal weight = null;
+            if (isTaskWeighted(ctx.campaign())) {
+                ctx.workspace().requireScoresOpen();
+                if (weightPercent == null) {
+                    throw new DomainRuleViolationException(
+                            "Chiến dịch trả theo tỷ lệ task: nhập tỷ lệ % thù lao cho nhiệm vụ");
+                }
+                weight = Task.validWeight(weightPercent);
+                requireWeightTotal(workspaceId, null, weight);
+            }
+            return tasks.save(Task.create(workspaceId, title, description, deadline, weight));
+        });
+    }
+
+    @Override
+    public Task changeTaskWeight(Actor actor, UUID taskId, BigDecimal weightPercent) {
+        return tx.inTransaction(() -> {
+            Task task = tasks.findByIdForUpdate(taskId).orElseThrow(() -> new NotFoundException("Task", taskId));
+            Context ctx = loadForUpdate(task.getWorkspaceId());
+            Access.requireOwner(actor, ctx.campaign());
+            requireTaskWeighted(ctx.campaign());
+            ctx.workspace().requireScoresOpen();
+            BigDecimal weight = Task.validWeight(weightPercent);
+            requireWeightTotal(task.getWorkspaceId(), taskId, weight);
+            task.changeWeight(weight);
+            return tasks.save(task);
+        });
+    }
+
+    @Override
+    public Task scoreTask(Actor actor, UUID taskId, int score) {
+        return tx.inTransaction(() -> {
+            Task task = tasks.findByIdForUpdate(taskId).orElseThrow(() -> new NotFoundException("Task", taskId));
+            Context ctx = loadForUpdate(task.getWorkspaceId());
+            Access.requireOwner(actor, ctx.campaign());
+            requireTaskWeighted(ctx.campaign());
+            ctx.workspace().requireScoresOpen();
+            task.score(score);
+            return tasks.save(task);
+        });
+    }
+
+    @Override
+    public WorkspaceView finalizeScores(Actor actor, UUID workspaceId) {
+        return tx.inTransaction(() -> {
+            Context ctx = loadForUpdate(workspaceId);
+            Access.requireOwner(actor, ctx.campaign());
+            requireTaskWeighted(ctx.campaign());
+            if (ctx.workspace().isScoresFinalized()) {
+                return ctx.view();
+            }
+            List<Task> list = tasks.findByWorkspaceId(workspaceId);
+            if (list.isEmpty()) {
+                throw new DomainRuleViolationException("KOC chưa có nhiệm vụ nào");
+            }
+            long notDone = list.stream().filter(t -> t.getStatus() != TaskStatus.DONE).count();
+            if (notDone > 0) {
+                throw new DomainRuleViolationException("Còn " + notDone + " nhiệm vụ chưa hoàn thành");
+            }
+            long unscored = list.stream().filter(t -> t.getScore() == null).count();
+            if (unscored > 0) {
+                throw new DomainRuleViolationException("Còn " + unscored + " nhiệm vụ chưa chấm điểm");
+            }
+            BigDecimal total = weightTotal(list, null);
+            if (list.stream().anyMatch(t -> t.getWeightPercent() == null) || total.compareTo(Task.FULL_WEIGHT) != 0) {
+                throw new DomainRuleViolationException("Tổng tỷ lệ các nhiệm vụ phải đúng 100% (hiện tại "
+                        + total.stripTrailingZeros().toPlainString() + "%)");
+            }
+            ctx.workspace().finalizeScores(clock.instant());
+            return new WorkspaceView(workspaces.save(ctx.workspace()), ctx.invitation());
+        });
+    }
+
+    private static boolean isTaskWeighted(Campaign campaign) {
+        return campaign.getDetails().paymentModel() == PaymentModel.TASK_WEIGHTED;
+    }
+
+    private static void requireTaskWeighted(Campaign campaign) {
+        if (!isTaskWeighted(campaign)) {
+            throw new DomainRuleViolationException("Chiến dịch trả giá cố định — không dùng tỷ lệ / điểm nhiệm vụ");
+        }
+    }
+
+    /** Tổng tỷ lệ các task khác của workspace + tỷ lệ mới không được quá 100%. */
+    private void requireWeightTotal(UUID workspaceId, UUID excludeTaskId, BigDecimal newWeight) {
+        BigDecimal others = weightTotal(tasks.findByWorkspaceId(workspaceId), excludeTaskId);
+        if (others.add(newWeight).compareTo(Task.FULL_WEIGHT) > 0) {
+            throw new DomainRuleViolationException("Tổng tỷ lệ các nhiệm vụ của KOC vượt 100% (còn lại "
+                    + Task.FULL_WEIGHT.subtract(others).stripTrailingZeros().toPlainString() + "%)");
+        }
+    }
+
+    private static BigDecimal weightTotal(List<Task> list, UUID excludeTaskId) {
+        return list.stream()
+                .filter(t -> excludeTaskId == null || !t.getId().equals(excludeTaskId))
+                .map(Task::getWeightPercent)
+                .filter(java.util.Objects::nonNull)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
     }
 
     @Override
@@ -464,8 +566,17 @@ public class CollaborationService implements CollaborationUseCase {
     }
 
     private Context load(UUID workspaceId) {
-        Workspace workspace = workspaces.findById(workspaceId)
-                .orElseThrow(() -> new NotFoundException("Workspace", workspaceId));
+        return context(workspaces.findById(workspaceId)
+                .orElseThrow(() -> new NotFoundException("Workspace", workspaceId)));
+    }
+
+    /** Như {@link #load} nhưng khoá dòng workspace — gọi trong transaction. */
+    private Context loadForUpdate(UUID workspaceId) {
+        return context(workspaces.findByIdForUpdate(workspaceId)
+                .orElseThrow(() -> new NotFoundException("Workspace", workspaceId)));
+    }
+
+    private Context context(Workspace workspace) {
         Invitation invitation = invitations.findById(workspace.getInvitationId())
                 .orElseThrow(() -> new NotFoundException("Invitation", workspace.getInvitationId()));
         Campaign campaign = campaigns.findById(invitation.getCampaignId())

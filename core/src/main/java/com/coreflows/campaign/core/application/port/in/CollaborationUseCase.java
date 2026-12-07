@@ -6,6 +6,7 @@ import com.coreflows.campaign.core.domain.model.Task;
 import com.coreflows.campaign.core.domain.model.Workspace;
 import com.coreflows.campaign.core.application.port.out.TaskRevisionRepositoryPort.Revision;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
@@ -27,7 +28,21 @@ public interface CollaborationUseCase {
     /** Business đổi điều khoản → KOC phải xác nhận lại (BR-10.2). */
     WorkspaceView reviseTerms(Actor actor, UUID workspaceId, String termsVersion);
 
-    Task createTask(Actor actor, UUID workspaceId, String title, String description, Instant deadline);
+    /** {@code weightPercent}: bắt buộc khi campaign trả theo tỷ lệ task, bỏ qua khi trả giá cố định. */
+    Task createTask(Actor actor, UUID workspaceId, String title, String description, Instant deadline,
+                    BigDecimal weightPercent);
+
+    /** Business đổi tỷ lệ % của task (mô hình task_weighted, trước khi chốt điểm). Tổng các task ≤ 100%. */
+    Task changeTaskWeight(Actor actor, UUID taskId, BigDecimal weightPercent);
+
+    /** Business chấm điểm số nguyên 0–10 cho task DONE (mô hình task_weighted, trước khi chốt điểm). */
+    Task scoreTask(Actor actor, UUID taskId, int score);
+
+    /**
+     * Business chốt điểm workspace (mô hình task_weighted): mọi task DONE + có điểm, tổng tỷ lệ = 100%.
+     * Sau khi chốt không sửa tỷ lệ / điểm được nữa. payment-service gọi trước khi tạo lệnh chi; chạy lại không lỗi.
+     */
+    WorkspaceView finalizeScores(Actor actor, UUID workspaceId);
 
     List<Task> listTasks(Actor actor, UUID workspaceId);
 

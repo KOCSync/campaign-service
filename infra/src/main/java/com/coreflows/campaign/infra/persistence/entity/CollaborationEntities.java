@@ -9,6 +9,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -73,6 +74,9 @@ public final class CollaborationEntities {
         @Column(nullable = false)
         private String status;
 
+        @Column(name = "scores_finalized_at")
+        private Instant scoresFinalizedAt;
+
         public WorkspaceJpaEntity(UUID id, UUID invitationId) {
             this.id = id;
             this.invitationId = invitationId;
@@ -130,6 +134,11 @@ public final class CollaborationEntities {
 
         @Column(nullable = false)
         private String status;
+
+        @Column(name = "weight_percent", precision = 5, scale = 2)
+        private BigDecimal weightPercent;
+
+        private Integer score;
 
         public TaskJpaEntity(UUID id, UUID workspaceId) {
             this.id = id;

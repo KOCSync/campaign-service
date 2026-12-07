@@ -22,25 +22,59 @@ public class Workspace {
     private final UUID invitationId;
     private WorkspaceStatus status;
     private final List<Agreement> agreements;
+    private Instant scoresFinalizedAt;
     private final AuditInfo audit;
 
     private Workspace(UUID id, UUID invitationId, WorkspaceStatus status, List<Agreement> agreements,
-                      AuditInfo audit) {
+                      Instant scoresFinalizedAt, AuditInfo audit) {
         this.id = Objects.requireNonNull(id, "id");
         this.invitationId = Objects.requireNonNull(invitationId, "invitationId");
         this.status = Objects.requireNonNull(status, "status");
         this.agreements = new ArrayList<>(agreements);
+        this.scoresFinalizedAt = scoresFinalizedAt;
         this.audit = audit;
     }
 
     public static Workspace openFor(UUID invitationId) {
         return new Workspace(UUID.randomUUID(), invitationId, WorkspaceStatus.ACTIVE,
-                List.of(Agreement.pending(INITIAL_TERMS_VERSION)), null);
+                List.of(Agreement.pending(INITIAL_TERMS_VERSION)), null, null);
     }
 
     public static Workspace restore(UUID id, UUID invitationId, WorkspaceStatus status, List<Agreement> agreements,
                                     AuditInfo audit) {
-        return new Workspace(id, invitationId, status, agreements, audit);
+        return restore(id, invitationId, status, agreements, null, audit);
+    }
+
+    public static Workspace restore(UUID id, UUID invitationId, WorkspaceStatus status, List<Agreement> agreements,
+                                    Instant scoresFinalizedAt, AuditInfo audit) {
+        return new Workspace(id, invitationId, status, agreements, scoresFinalizedAt, audit);
+    }
+
+    /**
+     * Mô hình task_weighted: chốt tỷ lệ % và điểm các task (Business bấm "Chốt điểm" hoặc khi tạo lệnh chi).
+     * Chạy lại không đổi thời điểm chốt.
+     */
+    public void finalizeScores(Instant now) {
+        if (status == WorkspaceStatus.CANCELLED) {
+            throw new DomainRuleViolationException("Workspace đã huỷ");
+        }
+        if (scoresFinalizedAt == null) {
+            scoresFinalizedAt = Objects.requireNonNull(now, "now");
+        }
+    }
+
+    public boolean isScoresFinalized() {
+        return scoresFinalizedAt != null;
+    }
+
+    /** Còn sửa được tỷ lệ % / điểm task: chưa chốt và workspace chưa huỷ (campaign đã kết thúc vẫn chấm được). */
+    public void requireScoresOpen() {
+        if (status == WorkspaceStatus.CANCELLED) {
+            throw new DomainRuleViolationException("Workspace đã huỷ");
+        }
+        if (scoresFinalizedAt != null) {
+            throw new DomainRuleViolationException("Điểm và tỷ lệ task đã được chốt, không sửa được nữa");
+        }
     }
 
     public Optional<Agreement> currentAgreement() {
@@ -111,6 +145,10 @@ public class Workspace {
 
     public List<Agreement> getAgreements() {
         return List.copyOf(agreements);
+    }
+
+    public Instant getScoresFinalizedAt() {
+        return scoresFinalizedAt;
     }
 
     public AuditInfo getAudit() {

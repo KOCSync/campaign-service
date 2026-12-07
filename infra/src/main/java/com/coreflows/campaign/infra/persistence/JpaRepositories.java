@@ -93,6 +93,10 @@ final class JpaRepositories {
 
     interface WorkspaceJpaRepository extends JpaRepository<WorkspaceJpaEntity, UUID> {
 
+        @Lock(LockModeType.PESSIMISTIC_WRITE)
+        @Query("select w from WorkspaceJpaEntity w where w.id = :id")
+        Optional<WorkspaceJpaEntity> findByIdForUpdate(@Param("id") UUID id);
+
         @Query("""
                 select w from WorkspaceJpaEntity w
                 where w.invitationId in (select i.id from InvitationJpaEntity i where i.campaignId = :campaignId)

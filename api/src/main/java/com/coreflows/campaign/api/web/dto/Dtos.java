@@ -23,6 +23,9 @@ import com.coreflows.campaign.core.domain.model.WorkspaceStatus;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Digits;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Future;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -91,8 +94,18 @@ public final class Dtos {
     public record ReviseTermsRequest(@NotBlank @Size(max = 50) String termsVersion) {
     }
 
+    /** {@code weightPercent}: bắt buộc khi campaign trả theo tỷ lệ task (task_weighted), bỏ qua khi giá cố định. */
     public record TaskRequest(@NotBlank @Size(max = 255) String title, String description,
-                                 @NotNull(message = "deadline: bắt buộc — chọn hạn chót cho nhiệm vụ") Instant deadline) {
+                                 @NotNull(message = "deadline: bắt buộc — chọn hạn chót cho nhiệm vụ") Instant deadline,
+                                 @DecimalMin(value = "0", inclusive = false) @DecimalMax("100")
+                                 @Digits(integer = 3, fraction = 2) BigDecimal weightPercent) {
+    }
+
+    public record TaskWeightRequest(@NotNull @DecimalMin(value = "0", inclusive = false) @DecimalMax("100")
+                                    @Digits(integer = 3, fraction = 2) BigDecimal weightPercent) {
+    }
+
+    public record TaskScoreRequest(@NotNull @Min(0) @Max(10) Integer score) {
     }
 
     public record MessageRequest(@NotBlank String message) {
@@ -176,35 +189,39 @@ public final class Dtos {
         }
     }
 
+    /** {@code scoresFinalizedAt}: thời điểm chốt điểm (task_weighted) — sau đó không sửa tỷ lệ / điểm task. */
     public record WorkspaceResponse(UUID id, UUID invitationId, UUID campaignId, UUID kocId, WorkspaceStatus status,
-                                    boolean kocOnboarded, List<AgreementResponse> agreements, Audit audit) {
+                                    boolean kocOnboarded, List<AgreementResponse> agreements,
+                                    Instant scoresFinalizedAt, Audit audit) {
 
         public static WorkspaceResponse from(WorkspaceView v) {
             return new WorkspaceResponse(v.workspace().getId(), v.invitation().getId(), v.invitation().getCampaignId(),
                     v.invitation().getKocId(), v.workspace().getStatus(), v.workspace().isKocOnboarded(),
                     v.workspace().getAgreements().stream().map(AgreementResponse::from).toList(),
-                    Audit.from(v.workspace().getAudit()));
+                    v.workspace().getScoresFinalizedAt(), Audit.from(v.workspace().getAudit()));
         }
     }
 
+    /** {@code weightPercent} / {@code score}: chỉ có ở campaign trả theo tỷ lệ task; score null = chưa chấm. */
     public record TaskResponse(UUID id, UUID workspaceId, String title, String description, Instant deadline,
-                               TaskStatus status, Audit audit) {
+                               TaskStatus status, BigDecimal weightPercent, Integer score, Audit audit) {
 
         public static TaskResponse from(Task t) {
             return new TaskResponse(t.getId(), t.getWorkspaceId(), t.getTitle(), t.getDescription(), t.getDeadline(),
-                    t.getStatus(), Audit.from(t.getAudit()));
+                    t.getStatus(), t.getWeightPercent(), t.getScore(), Audit.from(t.getAudit()));
         }
     }
 
     /** Task OVERDUE kèm context chiến dịch — FE cần campaignId/campaignName để hiển thị ở B-02. */
     public record TaskWithCampaignResponse(UUID id, UUID workspaceId, String title, String description,
-                                           Instant deadline, TaskStatus status, Audit audit,
+                                           Instant deadline, TaskStatus status, BigDecimal weightPercent,
+                                           Integer score, Audit audit,
                                            UUID campaignId, String campaignName, UUID kocId) {
 
         public static TaskWithCampaignResponse from(CollaborationUseCase.TaskWithContext twc) {
             Task t = twc.task();
             return new TaskWithCampaignResponse(t.getId(), t.getWorkspaceId(), t.getTitle(), t.getDescription(),
-                    t.getDeadline(), t.getStatus(), Audit.from(t.getAudit()),
+                    t.getDeadline(), t.getStatus(), t.getWeightPercent(), t.getScore(), Audit.from(t.getAudit()),
                     twc.campaignId(), twc.campaignName(), twc.kocId());
         }
     }

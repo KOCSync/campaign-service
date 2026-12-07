@@ -2,6 +2,7 @@ package com.coreflows.campaign.core.domain.model;
 
 import com.coreflows.campaign.core.domain.exception.DomainRuleViolationException;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.EnumSet;
 import java.util.Objects;
@@ -12,6 +13,8 @@ import java.util.UUID;
  * Nhiệm vụ của KOC trong workspace. State Machine 2:
  * pending → in_progress → submitted → done; submitted → in_progress khi bị yêu cầu sửa;
  * chưa done mà quá deadline → overdue (BR-5.3), overdue → submitted khi KOC nộp trễ.
+ * <p>Mô hình chi trả theo task ({@link PaymentModel#TASK_WEIGHTED}): {@code weightPercent} là tỷ lệ % thù lao
+ * của task, {@code score} là điểm 0–10 Business chấm sau khi task DONE.
  */
 public class Task {
 
@@ -24,26 +27,72 @@ public class Task {
     private String description;
     private Instant deadline;
     private TaskStatus status;
+    private BigDecimal weightPercent;
+    private Integer score;
     private final AuditInfo audit;
 
+    public static final int MAX_SCORE = 10;
+    public static final BigDecimal FULL_WEIGHT = BigDecimal.valueOf(100);
+
     private Task(UUID id, UUID workspaceId, String title, String description, Instant deadline, TaskStatus status,
-                 AuditInfo audit) {
+                 BigDecimal weightPercent, Integer score, AuditInfo audit) {
         this.id = Objects.requireNonNull(id, "id");
         this.workspaceId = Objects.requireNonNull(workspaceId, "workspaceId");
         this.title = requireTitle(title);
         this.description = description;
         this.deadline = deadline;
         this.status = Objects.requireNonNull(status, "status");
+        this.weightPercent = weightPercent;
+        this.score = score;
         this.audit = audit;
     }
 
     public static Task create(UUID workspaceId, String title, String description, Instant deadline) {
-        return new Task(UUID.randomUUID(), workspaceId, title, description, deadline, TaskStatus.PENDING, null);
+        return create(workspaceId, title, description, deadline, null);
+    }
+
+    /** {@code weightPercent} null với campaign trả giá cố định. */
+    public static Task create(UUID workspaceId, String title, String description, Instant deadline,
+                              BigDecimal weightPercent) {
+        return new Task(UUID.randomUUID(), workspaceId, title, description, deadline, TaskStatus.PENDING,
+                weightPercent == null ? null : validWeight(weightPercent), null, null);
     }
 
     public static Task restore(UUID id, UUID workspaceId, String title, String description, Instant deadline,
                                TaskStatus status, AuditInfo audit) {
-        return new Task(id, workspaceId, title, description, deadline, status, audit);
+        return restore(id, workspaceId, title, description, deadline, status, null, null, audit);
+    }
+
+    public static Task restore(UUID id, UUID workspaceId, String title, String description, Instant deadline,
+                               TaskStatus status, BigDecimal weightPercent, Integer score, AuditInfo audit) {
+        return new Task(id, workspaceId, title, description, deadline, status, weightPercent, score, audit);
+    }
+
+    /** Đổi tỷ lệ % (service kiểm tổng các task ≤ 100% và workspace chưa chốt điểm). */
+    public void changeWeight(BigDecimal newWeight) {
+        this.weightPercent = validWeight(newWeight);
+    }
+
+    /** Business chấm điểm (số nguyên 0–10) cho task đã DONE; chấm lại được tới khi chốt điểm. */
+    public void score(int newScore) {
+        if (status != TaskStatus.DONE) {
+            throw new DomainRuleViolationException("Chỉ chấm điểm được task đã hoàn thành");
+        }
+        if (newScore < 0 || newScore > MAX_SCORE) {
+            throw new DomainRuleViolationException("Điểm phải là số nguyên từ 0 đến " + MAX_SCORE);
+        }
+        this.score = newScore;
+    }
+
+    public static BigDecimal validWeight(BigDecimal weight) {
+        if (weight == null || weight.signum() <= 0 || weight.compareTo(FULL_WEIGHT) > 0) {
+            throw new DomainRuleViolationException("Tỷ lệ của task phải lớn hơn 0% và không quá 100%");
+        }
+        BigDecimal normalized = weight.stripTrailingZeros();
+        if (normalized.scale() > 2) {
+            throw new DomainRuleViolationException("Tỷ lệ của task tối đa 2 chữ số thập phân");
+        }
+        return normalized.setScale(2);
     }
 
     /** KOC bắt đầu làm. */
@@ -126,6 +175,14 @@ public class Task {
 
     public TaskStatus getStatus() {
         return status;
+    }
+
+    public BigDecimal getWeightPercent() {
+        return weightPercent;
+    }
+
+    public Integer getScore() {
+        return score;
     }
 
     public AuditInfo getAudit() {

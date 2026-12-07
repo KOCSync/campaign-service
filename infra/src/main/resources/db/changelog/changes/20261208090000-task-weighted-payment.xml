@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+            https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <changeSet id="20261208090000-add-column-tasks-weight_percent" author="PhamPhucThien">
+        <preConditions onFail="MARK_RAN">
+            <tableExists tableName="tasks"/>
+            <not><columnExists tableName="tasks" columnName="weight_percent"/></not>
+        </preConditions>
+        <comment>Tỷ lệ % của task trên thù lao KOC (mô hình task_weighted). Tổng các task của 1 workspace = 100.</comment>
+        <sql>
+            ALTER TABLE tasks ADD COLUMN weight_percent numeric(5,2);
+        </sql>
+        <rollback>
+            <sql>ALTER TABLE tasks DROP COLUMN weight_percent;</sql>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="20261208090010-add-column-tasks-score" author="PhamPhucThien">
+        <preConditions onFail="MARK_RAN">
+            <tableExists tableName="tasks"/>
+            <not><columnExists tableName="tasks" columnName="score"/></not>
+        </preConditions>
+        <comment>Điểm Business chấm cho task đã DONE, số nguyên 0..10.</comment>
+        <sql>
+            ALTER TABLE tasks ADD COLUMN score integer;
+        </sql>
+        <rollback>
+            <sql>ALTER TABLE tasks DROP COLUMN score;</sql>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="20261208090020-add-column-collaboration_workspaces-scores_finalized_at" author="PhamPhucThien">
+        <preConditions onFail="MARK_RAN">
+            <tableExists tableName="collaboration_workspaces"/>
+            <not><columnExists tableName="collaboration_workspaces" columnName="scores_finalized_at"/></not>
+        </preConditions>
+        <comment>Thời điểm Business chốt điểm (hoặc tạo lệnh chi): sau đó không sửa % / điểm task được nữa.</comment>
+        <sql>
+            ALTER TABLE collaboration_workspaces ADD COLUMN scores_finalized_at timestamptz;
+        </sql>
+        <rollback>
+            <sql>ALTER TABLE collaboration_workspaces DROP COLUMN scores_finalized_at;</sql>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="20261208090030-campaigns-legacy-payment-model-to-fixed" author="PhamPhucThien">
+        <preConditions onFail="MARK_RAN">
+            <columnExists tableName="campaigns" columnName="payment_model"/>
+        </preConditions>
+        <comment>Bỏ kpi_bonus / commission / penalty: chỉ còn fixed và task_weighted. Trước đây thực tế vẫn chi theo giá cố định.</comment>
+        <sql>
+            UPDATE campaigns SET payment_model = 'fixed'
+            WHERE payment_model IN ('kpi_bonus', 'commission', 'penalty');
+        </sql>
+        <rollback>
+            <!-- Không khôi phục được giá trị cũ; các giá trị đó không còn dùng. -->
+            <empty/>
+        </rollback>
+    </changeSet>
+
+</databaseChangeLog>
