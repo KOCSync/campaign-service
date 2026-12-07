@@ -70,6 +70,9 @@ public final class Repositories {
 
         Optional<Workspace> findById(UUID id);
 
+        /** Khoá dòng workspace trong transaction hiện tại — kiểm tổng tỷ lệ task không bị ghi đè song song. */
+        default Optional<Workspace> findByIdForUpdate(UUID id) { return findById(id); }
+
         List<Workspace> findByCampaignId(UUID campaignId);
 
         /** Tất cả workspace — dùng cho staff khi list overdue tasks (FC7). */
