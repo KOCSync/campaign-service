@@ -137,6 +137,41 @@ public class CollaborationService implements CollaborationUseCase {
     }
 
     @Override
+    public Task updateTask(Actor actor, UUID taskId, String title, String description, Instant deadline,
+                           BigDecimal weightPercent) {
+        return tx.inTransaction(() -> {
+            Task task = tasks.findByIdForUpdate(taskId).orElseThrow(() -> new NotFoundException("Task", taskId));
+            Context ctx = loadForUpdate(task.getWorkspaceId());
+            Access.requireOwner(actor, ctx.campaign());
+            ctx.workspace().requireActive();
+            ctx.workspace().requireScoresOpen();
+            if (weightPercent == null) {
+                throw new DomainRuleViolationException("Nhập tỷ lệ % thù lao cho nhiệm vụ");
+            }
+            task.requireNotStarted();
+            BigDecimal weight = Task.validWeight(weightPercent);
+            requireWeightTotal(task.getWorkspaceId(), taskId, weight);
+            task.edit(title, description, deadline);
+            task.changeWeight(weight);
+            return tasks.save(task);
+        });
+    }
+
+    @Override
+    public void deleteTask(Actor actor, UUID taskId) {
+        tx.inTransaction(() -> {
+            Task task = tasks.findByIdForUpdate(taskId).orElseThrow(() -> new NotFoundException("Task", taskId));
+            Context ctx = loadForUpdate(task.getWorkspaceId());
+            Access.requireOwner(actor, ctx.campaign());
+            ctx.workspace().requireActive();
+            ctx.workspace().requireScoresOpen();
+            task.requireNotStarted();
+            tasks.delete(taskId);
+            return null;
+        });
+    }
+
+    @Override
     public Task changeTaskWeight(Actor actor, UUID taskId, BigDecimal weightPercent) {
         return tx.inTransaction(() -> {
             Task task = tasks.findByIdForUpdate(taskId).orElseThrow(() -> new NotFoundException("Task", taskId));

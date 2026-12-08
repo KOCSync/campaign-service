@@ -101,6 +101,8 @@ public final class Repositories {
         List<Task> findByWorkspaceIds(List<UUID> workspaceIds);
 
         Task save(Task task);
+
+        void delete(UUID id);
     }
 
     public interface MessageRepositoryPort {

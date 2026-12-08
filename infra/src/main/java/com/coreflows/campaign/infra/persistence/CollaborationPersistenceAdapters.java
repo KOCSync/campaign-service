@@ -288,6 +288,13 @@ final class CollaborationPersistenceAdapters {
             return toDomain(repository.saveAndFlush(e));
         }
 
+        @Override
+        @Transactional
+        public void delete(UUID id) {
+            repository.deleteById(id);
+            repository.flush();
+        }
+
         private static Task toDomain(TaskJpaEntity e) {
             return Task.restore(e.getId(), e.getWorkspaceId(), e.getTitle(), e.getDescription(), e.getDeadline(),
                     TaskStatus.fromCode(e.getStatus()), e.getWeightPercent(), e.getScore(), e.toAuditInfo());

@@ -32,6 +32,15 @@ public interface CollaborationUseCase {
     Task createTask(Actor actor, UUID workspaceId, String title, String description, Instant deadline,
                     BigDecimal weightPercent);
 
+    /**
+     * Business sửa nhiệm vụ KOC chưa bắt đầu (PENDING), kèm tỷ lệ %; trước khi chốt. Tổng các task ≤ 100%.
+     */
+    Task updateTask(Actor actor, UUID taskId, String title, String description, Instant deadline,
+                    BigDecimal weightPercent);
+
+    /** Business xoá nhiệm vụ KOC chưa bắt đầu (PENDING), trước khi chốt. */
+    void deleteTask(Actor actor, UUID taskId);
+
     /** Business đổi tỷ lệ % của task (trước khi chốt). Tổng các task ≤ 100%. */
     Task changeTaskWeight(Actor actor, UUID taskId, BigDecimal weightPercent);
 

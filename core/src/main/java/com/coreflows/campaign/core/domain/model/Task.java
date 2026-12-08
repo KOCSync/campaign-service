@@ -68,6 +68,21 @@ public class Task {
         return new Task(id, workspaceId, title, description, deadline, status, weightPercent, score, audit);
     }
 
+    /** Business sửa tiêu đề, mô tả, hạn chót — chỉ khi KOC chưa bắt đầu (PENDING). */
+    public void edit(String newTitle, String newDescription, Instant newDeadline) {
+        requireNotStarted();
+        this.title = requireTitle(newTitle);
+        this.description = newDescription;
+        this.deadline = Objects.requireNonNull(newDeadline, "deadline");
+    }
+
+    /** Chỉ sửa/xoá được nhiệm vụ KOC chưa bắt đầu. */
+    public void requireNotStarted() {
+        if (status != TaskStatus.PENDING) {
+            throw new DomainRuleViolationException("Chỉ sửa hoặc xoá được nhiệm vụ KOC chưa bắt đầu");
+        }
+    }
+
     /** Đổi tỷ lệ % (service kiểm tổng các task ≤ 100% và workspace chưa chốt điểm). */
     public void changeWeight(BigDecimal newWeight) {
         this.weightPercent = validWeight(newWeight);
