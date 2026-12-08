@@ -134,6 +134,15 @@ public class Task {
         deadline = newDeadline;
     }
 
+    public void extendOverdue(Instant newDeadline, Instant now) {
+        if (status != TaskStatus.OVERDUE || deadline == null || !deadline.isBefore(now)
+                || newDeadline == null || !newDeadline.isAfter(now) || !newDeadline.isAfter(deadline)) {
+            throw new DomainRuleViolationException("Chỉ được gia hạn nhiệm vụ quá hạn với hạn mới trong tương lai");
+        }
+        deadline = newDeadline;
+        status = TaskStatus.IN_PROGRESS;
+    }
+
     /** Business xác nhận hoàn thành (bài đăng hợp lệ — BR-4.3). */
     public void complete() {
         transition(TaskStatus.DONE, TaskStatus.SUBMITTED);

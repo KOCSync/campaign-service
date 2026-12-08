@@ -3,6 +3,9 @@
     xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
     xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
     <changeSet id="20261207000000-task-revisions" author="kocsync">
+        <preConditions onFail="MARK_RAN">
+            <not><tableExists tableName="task_revisions"/></not>
+        </preConditions>
         <sql>
             CREATE TABLE task_revisions (
                 draft_id uuid PRIMARY KEY,
@@ -19,5 +22,8 @@
             CREATE INDEX idx_task_revisions_late ON task_revisions (recorded_at DESC, draft_id DESC)
                 WHERE submitted_at &gt; previous_deadline;
         </sql>
+        <rollback>
+            <dropTable tableName="task_revisions"/>
+        </rollback>
     </changeSet>
 </databaseChangeLog>

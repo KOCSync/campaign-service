@@ -61,6 +61,8 @@ public interface CollaborationUseCase {
 
     Task reopenRevision(Actor actor, UUID taskId, UUID draftId, Instant deadline, String callerToken);
 
+    Task extendOverdue(Actor actor, UUID taskId, Instant deadline);
+
     Optional<Revision> taskRevision(Actor actor, UUID taskId, UUID draftId);
 
     List<Revision> lateSubmissions(Actor actor, int limit, long offset);

@@ -145,6 +145,15 @@ public class WorkspaceController {
                 request.draftId(), request.deadline(), jwt.getTokenValue()));
     }
 
+    @PostMapping("/tasks/{id}/extend-deadline")
+    @PreAuthorize("hasRole('BUSINESS')")
+    public TaskResponse extendDeadline(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id,
+                                       @Valid @RequestBody ExtendDeadlineRequest request) {
+        return TaskResponse.from(collaboration.extendOverdue(JwtClaims.toActor(jwt), id, request.deadline()));
+    }
+
+    public record ExtendDeadlineRequest(@NotNull Instant deadline) {}
+
     @GetMapping("/tasks/{id}/revision-deadline")
     @PreAuthorize("hasRole('BUSINESS')")
     public RevisionDeadlineResponse revisionDeadline(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id,
