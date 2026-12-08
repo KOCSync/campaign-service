@@ -51,8 +51,9 @@ public class InvitationController {
     @ResponseStatus(HttpStatus.CREATED)
     public InvitationResponse invite(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID campaignId,
                                      @Valid @RequestBody InviteRequest request) {
-        return InvitationResponse.from(recruitment.invite(JwtClaims.toActor(jwt), campaignId, request.kocId(),
-                request.offeredFee(), request.responseDeadline()));
+        Invitation invitation = recruitment.invite(JwtClaims.toActor(jwt), campaignId, request.kocId(),
+                request.offeredFee(), request.responseDeadline());
+        return InvitationResponse.from(invitation, null, recruitment.campaignHasAvailableSlots(campaignId));
     }
 
     /** Business/Admin/Moderator xem danh sách lời mời của 1 KOC. */
@@ -60,8 +61,10 @@ public class InvitationController {
     @PreAuthorize("hasAnyRole('BUSINESS', 'ADMIN', 'MODERATOR')")
     public List<InvitationResponse> listByKocId(@AuthenticationPrincipal Jwt jwt,
                                                  @RequestParam UUID kocId) {
+        var available = new java.util.HashMap<UUID, Boolean>();
         return recruitment.listByKocId(JwtClaims.toActor(jwt), kocId).stream()
-                .map(InvitationResponse::from).toList();
+                .map(i -> InvitationResponse.from(i, null,
+                        available.computeIfAbsent(i.getCampaignId(), recruitment::campaignHasAvailableSlots))).toList();
     }
 
     @GetMapping("/campaigns/{campaignId}/invitations")
@@ -71,8 +74,9 @@ public class InvitationController {
         List<Invitation> invs = recruitment.listByCampaign(actor, campaignId);
         Map<UUID, Workspace> wsMap = collaboration.findWorkspacesByInvitationIds(
                 invs.stream().map(Invitation::getId).toList());
+        boolean available = recruitment.campaignHasAvailableSlots(campaignId);
         return invs.stream()
-                .map(i -> InvitationResponse.from(i, wsMap.get(i.getId())))
+                .map(i -> InvitationResponse.from(i, wsMap.get(i.getId()), available))
                 .toList();
     }
 
@@ -87,7 +91,9 @@ public class InvitationController {
         PageResult<Invitation> pageResult = recruitment.listMine(actor, status, new PageQuery(page, size));
         Map<UUID, Workspace> wsMap = collaboration.findWorkspacesByInvitationIds(
                 pageResult.items().stream().map(Invitation::getId).toList());
-        return PageResponse.from(pageResult.map(i -> InvitationResponse.from(i, wsMap.get(i.getId()))));
+        var available = new java.util.HashMap<UUID, Boolean>();
+        return PageResponse.from(pageResult.map(i -> InvitationResponse.from(i, wsMap.get(i.getId()),
+                available.computeIfAbsent(i.getCampaignId(), recruitment::campaignHasAvailableSlots))));
     }
 
     /** KOC đồng ý → trả về workspace vừa tạo (điều khoản đang chờ KOC xác nhận). */
