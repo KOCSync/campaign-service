@@ -11,6 +11,8 @@ import java.util.UUID;
 /** CF2 — tuyển KOC: mời, KOC trả lời, hệ thống tự hết hạn lời mời. */
 public interface RecruitmentUseCase {
 
+    boolean campaignHasAvailableSlots(UUID campaignId);
+
     /**
      * Business mời KOC. KOC phải đủ điều kiện (hồ sơ + MXH đã xác minh — BR-0.1); việc kiểm tra đó thuộc
      * koc-service, campaign-service chỉ nhận koc_id.

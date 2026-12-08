@@ -26,6 +26,15 @@ import java.util.UUID;
 
 public class RecruitmentService implements RecruitmentUseCase {
 
+    @Override
+    public boolean campaignHasAvailableSlots(UUID campaignId) {
+        Campaign campaign = campaigns.findById(campaignId)
+                .orElseThrow(() -> new NotFoundException("Campaign", campaignId));
+        Integer slots = campaign.getDetails().requiredKocQty();
+        return campaign.isRecruiting() && (slots == null ||
+                invitations.countByCampaignIdAndStatus(campaignId, InvitationStatus.ACCEPTED) < slots);
+    }
+
     private final KocEligibilityPort kocEligibility;
 
     private final CampaignRepositoryPort campaigns;

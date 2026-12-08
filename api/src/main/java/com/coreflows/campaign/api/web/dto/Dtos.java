@@ -167,17 +167,21 @@ public final class Dtos {
 
     public record InvitationResponse(UUID id, UUID campaignId, UUID kocId, InvitationStatus status, Instant sentAt,
                                      Instant responseDeadline, Instant respondedAt, long offeredFee, Audit audit,
-                                     UUID workspaceId, AgreementStatus agreementStatus) {
+                                     UUID workspaceId, AgreementStatus agreementStatus, boolean available) {
 
         public static InvitationResponse from(Invitation i) {
             return from(i, null);
         }
 
         public static InvitationResponse from(Invitation i, Workspace ws) {
+            return from(i, ws, true);
+        }
+
+        public static InvitationResponse from(Invitation i, Workspace ws, boolean available) {
             return new InvitationResponse(i.getId(), i.getCampaignId(), i.getKocId(), i.getStatus(), i.getSentAt(),
                     i.getResponseDeadline(), i.getRespondedAt(), i.getOfferedFee(), Audit.from(i.getAudit()),
                     ws == null ? null : ws.getId(),
-                    ws == null ? null : ws.currentAgreement().map(Agreement::status).orElse(null));
+                    ws == null ? null : ws.currentAgreement().map(Agreement::status).orElse(null), available);
         }
     }
 
