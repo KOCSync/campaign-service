@@ -163,6 +163,25 @@ public class CollaborationService implements CollaborationUseCase {
     }
 
     @Override
+    public Task extendOverdue(Actor actor, UUID taskId, Instant deadline) {
+        Task saved = tx.inTransaction(() -> {
+            Task task = tasks.findByIdForUpdate(taskId).orElseThrow(() -> new NotFoundException("Task", taskId));
+            Context ctx = load(task.getWorkspaceId());
+            Access.requireOwner(actor, ctx.campaign());
+            ctx.workspace().requireActive();
+            Instant previous = task.getDeadline();
+            Instant now = clock.instant();
+            task.extendOverdue(deadline, now);
+            messages.save(Message.send(task.getWorkspaceId(), actor.userId(),
+                    "Doanh nghiệp gia hạn nhiệm vụ \"" + task.getTitle() + "\": " + previous + " → " + deadline,
+                    now));
+            return tasks.save(task);
+        });
+        notifyParticipant(actor, load(saved.getWorkspaceId()), saved.getWorkspaceId());
+        return saved;
+    }
+
+    @Override
     public Task reopenRevision(Actor actor, UUID taskId, UUID draftId, Instant deadline, String callerToken) {
         Task current = tasks.findById(taskId).orElseThrow(() -> new NotFoundException("Task", taskId));
         Context ctx = load(current.getWorkspaceId());

@@ -108,16 +108,39 @@ class ApprovedDraftReconciliationTest {
     }
 
     private CollaborationService service(ApprovedDraftLookupPort lookup, TaskRevisionRepositoryPort revisions) {
+        return service(lookup, revisions, task);
+    }
+
+    @Test
+    void onlyCampaignOwnerCanExtendOverdueTask() {
+        Task overdue = Task.create(workspace.getId(), "Late", null, now.minusSeconds(60));
+        overdue.markOverdueIfLate(now);
+        var service = service((a, b, c, d) -> false, null, overdue);
+        var stranger = new Actor(UUID.randomUUID(), UserRole.BUSINESS, UUID.randomUUID(), null);
+        var business = new Actor(UUID.randomUUID(), UserRole.BUSINESS, businessId, null);
+        assertThatThrownBy(() -> service.extendOverdue(stranger, overdue.getId(), now.plusSeconds(60)))
+                .isInstanceOf(OperationNotPermittedException.class);
+        assertThat(overdue.getStatus()).isEqualTo(TaskStatus.OVERDUE);
+        var result = service.extendOverdue(business, overdue.getId(), now.plusSeconds(3600));
+        assertThat(result.getDeadline()).isEqualTo(now.plusSeconds(3600));
+        assertThat(result.getStatus()).isEqualTo(TaskStatus.IN_PROGRESS);
+        assertThatThrownBy(() -> service.extendOverdue(business, overdue.getId(), now.plusSeconds(7200)))
+                .isInstanceOf(RuntimeException.class);
+    }
+
+    private CollaborationService service(ApprovedDraftLookupPort lookup, TaskRevisionRepositoryPort revisions, Task selectedTask) {
         var campaigns = stub(CampaignRepositoryPort.class, Optional.of(campaign));
         var invitations = stub(InvitationRepositoryPort.class, Optional.of(invitation));
         var workspaces = stub(WorkspaceRepositoryPort.class, Optional.of(workspace));
         var tasks = (TaskRepositoryPort) Proxy.newProxyInstance(getClass().getClassLoader(),
                 new Class<?>[]{TaskRepositoryPort.class}, (proxy, method, args) ->
-                        method.getName().equals("save") ? args[0] : Optional.of(task));
+                        method.getName().equals("save") ? args[0] : Optional.of(selectedTask));
         TransactionPort tx = new TransactionPort() {
             @Override public <T> T inTransaction(Supplier<T> action) { return action.get(); }
         };
-        return new CollaborationService(campaigns, invitations, workspaces, tasks, null, tx,
+        var messages = (MessageRepositoryPort) Proxy.newProxyInstance(getClass().getClassLoader(),
+                new Class<?>[]{MessageRepositoryPort.class}, (proxy, method, args) -> args[0]);
+        return new CollaborationService(campaigns, invitations, workspaces, tasks, messages, tx,
                 null, null, Clock.fixed(now, ZoneOffset.UTC), lookup, revisions);
     }
 
