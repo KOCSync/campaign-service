@@ -94,7 +94,7 @@ public class Task {
         BigDecimal weight = validWeight(newWeight);
         if (status != TaskStatus.PENDING && weightPercent != null && weight.compareTo(weightPercent) < 0) {
             throw new DomainRuleViolationException(
-                    "Nhiệm vụ KOC đã bắt đầu chỉ được tăng tỷ lệ %, không được giảm (hiện " + weightPercent.toPlainString() + "%)");
+                    "Nhiệm vụ KOC đã bắt đầu chỉ được tăng tỷ lệ %, không được giảm (hiện " + weightPercent.stripTrailingZeros().toPlainString() + "%)");
         }
         this.weightPercent = weight;
     }
