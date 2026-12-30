@@ -83,9 +83,20 @@ public class Task {
         }
     }
 
-    /** Đổi tỷ lệ % (service kiểm tổng các task ≤ 100% và workspace chưa chốt điểm). */
+    /**
+     * Đổi tỷ lệ % (service kiểm tổng các task ≤ 100% và workspace chưa chốt điểm).
+     *
+     * <p>Task KOC đã bắt đầu (khác PENDING) chỉ được TĂNG tỷ lệ: tổng luôn ≤ 100% nên tăng chỉ làm KOC nhận thêm,
+     * còn giảm thì Business có thể dồn % khỏi task KOC làm tốt sau khi đã chấm điểm để trả ít hơn. Vẫn cho tăng
+     * để bù tổng lên đủ 100% khi mọi task đã DONE (nếu không, workspace không bao giờ chốt được).
+     */
     public void changeWeight(BigDecimal newWeight) {
-        this.weightPercent = validWeight(newWeight);
+        BigDecimal weight = validWeight(newWeight);
+        if (status != TaskStatus.PENDING && weightPercent != null && weight.compareTo(weightPercent) < 0) {
+            throw new DomainRuleViolationException(
+                    "Nhiệm vụ KOC đã bắt đầu chỉ được tăng tỷ lệ %, không được giảm (hiện " + weightPercent.toPlainString() + "%)");
+        }
+        this.weightPercent = weight;
     }
 
     /** Business chấm điểm (số nguyên 0–10) cho task đã DONE; chấm lại được tới khi chốt điểm. */

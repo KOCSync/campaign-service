@@ -145,6 +145,36 @@ class TaskWeightedPaymentTest {
     }
 
     @Test
+    void startedTaskWeightCanOnlyIncrease() {
+        var service = service(PaymentModel.TASK_WEIGHTED);
+        UUID ws = workspace.getId();
+        Task a = service.createTask(business, ws, "A", null, deadline(), new BigDecimal("70"));
+        Task b = service.createTask(business, ws, "B", null, deadline(), new BigDecimal("20"));
+
+        // Chưa bắt đầu: giảm thoải mái.
+        assertThat(service.changeTaskWeight(business, a.getId(), new BigDecimal("60")).getWeightPercent())
+                .isEqualByComparingTo("60");
+        service.changeTaskWeight(business, a.getId(), new BigDecimal("70"));
+
+        // Đã DONE + chấm điểm: không giảm được (chặn dồn % khỏi task làm tốt), tăng thì được.
+        done(a);
+        done(b);
+        service.scoreTask(business, a.getId(), 10);
+        service.scoreTask(business, b.getId(), 2);
+        assertThatThrownBy(() -> service.changeTaskWeight(business, a.getId(), new BigDecimal("30")))
+                .isInstanceOf(DomainRuleViolationException.class).hasMessageContaining("không được giảm");
+        assertThat(a.getWeightPercent()).isEqualByComparingTo("70");
+        assertThat(service.changeTaskWeight(business, b.getId(), new BigDecimal("30")).getWeightPercent())
+                .isEqualByComparingTo("30");
+        assertThat(service.finalizeScores(business, ws).workspace().isScoresFinalized()).isTrue();
+
+        // Đang làm (IN_PROGRESS) cũng không giảm được.
+        Task c = Task.create(ws, "C", null, deadline(), new BigDecimal("10"));
+        c.start();
+        assertThatThrownBy(() -> c.changeWeight(new BigDecimal("5"))).hasMessageContaining("không được giảm");
+    }
+
+    @Test
     void weightKeepsAtMostTwoDecimals() {
         assertThat(Task.validWeight(new BigDecimal("33.330"))).isEqualByComparingTo("33.33");
         assertThatThrownBy(() -> Task.validWeight(new BigDecimal("33.333")))
