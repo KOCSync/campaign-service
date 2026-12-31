@@ -1,6 +1,7 @@
 package com.coreflows.campaign.core.application.service;
 
 import com.coreflows.campaign.core.application.port.in.Actor;
+import com.coreflows.campaign.core.application.port.in.CollaborationUseCase.TaskAction;
 import com.coreflows.campaign.core.application.port.out.Repositories.CampaignRepositoryPort;
 import com.coreflows.campaign.core.application.port.out.Repositories.InvitationRepositoryPort;
 import com.coreflows.campaign.core.application.port.out.Repositories.TaskRepositoryPort;
@@ -145,6 +146,52 @@ class TaskWeightedPaymentTest {
     }
 
     @Test
+    void overdueTaskBlocksWeightedFinalizeUntilCampaignEnds() {
+        var service = service(PaymentModel.TASK_WEIGHTED);
+        UUID ws = workspace.getId();
+        Task a = service.createTask(business, ws, "Video", null, deadline(), new BigDecimal("70"));
+        Task b = service.createTask(business, ws, "Story", null, deadline(), new BigDecimal("30"));
+        done(a);
+        service.scoreTask(business, a.getId(), 8);
+        b.start();
+        assertThat(b.markOverdueIfLate(deadline().plusSeconds(1))).isTrue(); // KOC bỏ dở, quá hạn
+
+        // Chiến dịch còn chạy: KOC còn nộp trễ / Business còn gia hạn được → chưa chốt.
+        assertThatThrownBy(() -> service.finalizeScores(business, ws)).hasMessageContaining("chưa hoàn thành");
+
+        // Chiến dịch kết thúc (COMPLETED, workspace đóng): task chưa xong tính 0%, không cần chấm điểm → chốt được để trả phần đã làm.
+        completeCampaign();
+        assertThat(service.finalizeScores(business, ws).workspace().isScoresFinalized()).isTrue();
+        assertThat(b.getScore()).isNull();
+    }
+
+    @Test
+    void endedWeightedCampaignStillNeedsDoneTasksScored() {
+        var service = service(PaymentModel.TASK_WEIGHTED);
+        UUID ws = workspace.getId();
+        Task a = service.createTask(business, ws, "Video", null, deadline(), new BigDecimal("70"));
+        service.createTask(business, ws, "Story", null, deadline(), new BigDecimal("30"));
+        done(a);
+        completeCampaign();
+        assertThatThrownBy(() -> service.finalizeScores(business, ws)).hasMessageContaining("1 nhiệm vụ chưa chấm điểm");
+    }
+
+    @Test
+    void taskCannotBecomeDoneAfterScoresFinalized() {
+        var service = service(PaymentModel.FIXED);
+        UUID ws = workspace.getId();
+        Task a = service.createTask(business, ws, "Video", null, deadline(), new BigDecimal("60"));
+        Task b = service.createTask(business, ws, "Story", null, deadline(), new BigDecimal("40"));
+        done(a);
+        b.start();
+        b.submit();
+        service.finalizeScores(business, ws); // giá cố định: B chưa xong tính 0%
+        assertThatThrownBy(() -> service.changeTaskStatus(business, b.getId(), TaskAction.COMPLETE))
+                .hasMessageContaining("đã được chốt");
+        assertThat(b.getStatus()).isEqualTo(TaskStatus.SUBMITTED);
+    }
+
+    @Test
     void startedTaskWeightCanOnlyIncrease() {
         var service = service(PaymentModel.TASK_WEIGHTED);
         UUID ws = workspace.getId();
@@ -194,13 +241,15 @@ class TaskWeightedPaymentTest {
     // ------------------------------------------------------------------ fixtures
 
     private Workspace workspace;
+    private Campaign campaign;
 
     private CollaborationService service(PaymentModel model) {
-        Campaign campaign = Campaign.draft(businessId, "CPNTEST",
+        campaign = Campaign.draft(businessId, "CPNTEST",
                 new CampaignDetails("Fixture", null, null, null, model, null, null, List.of()));
         Invitation invitation = Invitation.send(campaign.getId(), kocId, 1_000_000, now.plusSeconds(3600), now);
         workspace = Workspace.openFor(invitation.getId());
-        var campaigns = stub(CampaignRepositoryPort.class, Optional.of(campaign));
+        var campaigns = (CampaignRepositoryPort) Proxy.newProxyInstance(getClass().getClassLoader(),
+                new Class<?>[]{CampaignRepositoryPort.class}, (proxy, method, args) -> Optional.of(campaign));
         var invitations = stub(InvitationRepositoryPort.class, Optional.of(invitation));
         var workspaces = (WorkspaceRepositoryPort) Proxy.newProxyInstance(getClass().getClassLoader(),
                 new Class<?>[]{WorkspaceRepositoryPort.class}, (proxy, method, args) ->
@@ -231,6 +280,13 @@ class TaskWeightedPaymentTest {
 
     private Instant deadline() {
         return now.plusSeconds(86_400);
+    }
+
+    /** Như CampaignService.finish: campaign COMPLETED, workspace CLOSED. */
+    private void completeCampaign() {
+        campaign = Campaign.restore(campaign.getId(), campaign.getCode(), businessId, campaign.getDetails(),
+                CampaignStatus.COMPLETED, null, List.of(), List.of(), List.of(), null);
+        workspace.close(false);
     }
 
     private static void done(Task task) {
