@@ -145,6 +145,37 @@ class TaskWeightedPaymentTest {
     }
 
     @Test
+    void overdueTaskBlocksWeightedFinalizeUntilCampaignEnds() {
+        var service = service(PaymentModel.TASK_WEIGHTED);
+        UUID ws = workspace.getId();
+        Task a = service.createTask(business, ws, "Video", null, deadline(), new BigDecimal("70"));
+        Task b = service.createTask(business, ws, "Story", null, deadline(), new BigDecimal("30"));
+        done(a);
+        service.scoreTask(business, a.getId(), 8);
+        b.start();
+        assertThat(b.markOverdueIfLate(deadline().plusSeconds(1))).isTrue(); // KOC bỏ dở, quá hạn
+
+        // Chiến dịch còn chạy: KOC còn nộp trễ / Business còn gia hạn được → chưa chốt.
+        assertThatThrownBy(() -> service.finalizeScores(business, ws)).hasMessageContaining("chưa hoàn thành");
+
+        // Chiến dịch huỷ / kết thúc: task chưa xong tính 0%, không cần chấm điểm → chốt được để trả phần đã làm.
+        campaign.cancel();
+        assertThat(service.finalizeScores(business, ws).workspace().isScoresFinalized()).isTrue();
+        assertThat(b.getScore()).isNull();
+    }
+
+    @Test
+    void endedWeightedCampaignStillNeedsDoneTasksScored() {
+        var service = service(PaymentModel.TASK_WEIGHTED);
+        UUID ws = workspace.getId();
+        Task a = service.createTask(business, ws, "Video", null, deadline(), new BigDecimal("70"));
+        service.createTask(business, ws, "Story", null, deadline(), new BigDecimal("30"));
+        done(a);
+        campaign.cancel();
+        assertThatThrownBy(() -> service.finalizeScores(business, ws)).hasMessageContaining("1 nhiệm vụ chưa chấm điểm");
+    }
+
+    @Test
     void weightKeepsAtMostTwoDecimals() {
         assertThat(Task.validWeight(new BigDecimal("33.330"))).isEqualByComparingTo("33.33");
         assertThatThrownBy(() -> Task.validWeight(new BigDecimal("33.333")))
@@ -164,9 +195,10 @@ class TaskWeightedPaymentTest {
     // ------------------------------------------------------------------ fixtures
 
     private Workspace workspace;
+    private Campaign campaign;
 
     private CollaborationService service(PaymentModel model) {
-        Campaign campaign = Campaign.draft(businessId, "CPNTEST",
+        campaign = Campaign.draft(businessId, "CPNTEST",
                 new CampaignDetails("Fixture", null, null, null, model, null, null, List.of()));
         Invitation invitation = Invitation.send(campaign.getId(), kocId, 1_000_000, now.plusSeconds(3600), now);
         workspace = Workspace.openFor(invitation.getId());

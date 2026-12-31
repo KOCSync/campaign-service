@@ -211,12 +211,15 @@ public class CollaborationService implements CollaborationUseCase {
                 throw new DomainRuleViolationException("KOC chưa có nhiệm vụ nào");
             }
             // Giá cố định: chỉ khoá tỷ lệ (nhiệm vụ xong ăn đủ %, chưa xong 0%) — payment-service gọi trước khi chi.
+            // Theo tỷ lệ task: cần xong hết, trừ khi chiến dịch đã kết thúc / huỷ — khi đó task chưa xong (vd. KOC bỏ,
+            // OVERDUE) tính 0% giống giá cố định, để KOC vẫn được trả phần đã làm thay vì kẹt chi trả mãi.
             if (isTaskWeighted(ctx.campaign())) {
                 long notDone = list.stream().filter(t -> t.getStatus() != TaskStatus.DONE).count();
-                if (notDone > 0) {
+                if (notDone > 0 && !ctx.campaign().isFinished()) {
                     throw new DomainRuleViolationException("Còn " + notDone + " nhiệm vụ chưa hoàn thành");
                 }
-                long unscored = list.stream().filter(t -> t.getScore() == null).count();
+                long unscored = list.stream()
+                        .filter(t -> t.getStatus() == TaskStatus.DONE && t.getScore() == null).count();
                 if (unscored > 0) {
                     throw new DomainRuleViolationException("Còn " + unscored + " nhiệm vụ chưa chấm điểm");
                 }
