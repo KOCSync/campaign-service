@@ -125,4 +125,19 @@ class DomainTest {
         assertThat(task.getStatus()).isEqualTo(TaskStatus.DONE);
         assertThat(task.markOverdueIfLate(NOW.plus(Duration.ofDays(5)))).isFalse();
     }
+
+    @Test
+    void submittedTaskWaitingForReviewIsNeverOverdue() {
+        Task task = Task.create(UUID.randomUUID(), "Video review", null, NOW.plus(Duration.ofDays(1)));
+        task.start();
+        task.submit(); // nộp đúng hạn, Business chưa duyệt
+
+        assertThat(task.markOverdueIfLate(NOW.plus(Duration.ofDays(3)))).isFalse();
+        assertThat(task.getStatus()).isEqualTo(TaskStatus.SUBMITTED);
+        task.complete(); // Business duyệt trễ vẫn hoàn thành bình thường
+        assertThat(task.getStatus()).isEqualTo(TaskStatus.DONE);
+
+        Task pending = Task.create(UUID.randomUUID(), "Story", null, NOW.plus(Duration.ofDays(1)));
+        assertThat(pending.markOverdueIfLate(NOW.plus(Duration.ofDays(2)))).isTrue(); // chưa làm thì vẫn quá hạn
+    }
 }

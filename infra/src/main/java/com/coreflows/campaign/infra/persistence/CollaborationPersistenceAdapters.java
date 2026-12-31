@@ -230,8 +230,9 @@ final class CollaborationPersistenceAdapters {
     @Transactional(readOnly = true)
     static class TaskAdapter implements TaskRepositoryPort {
 
-        private static final List<String> NOT_DONE = List.of(TaskStatus.PENDING.code(),
-                TaskStatus.IN_PROGRESS.code(), TaskStatus.SUBMITTED.code());
+        /** Ứng viên quá hạn: task chưa nộp (SUBMITTED đang chờ duyệt thì không quá hạn). */
+        private static final List<String> NOT_SUBMITTED = List.of(TaskStatus.PENDING.code(),
+                TaskStatus.IN_PROGRESS.code());
 
         private final TaskJpaRepository repository;
 
@@ -257,7 +258,7 @@ final class CollaborationPersistenceAdapters {
 
         @Override
         public List<Task> findOverdueCandidates(Instant now) {
-            return repository.findByStatusInAndDeadlineBefore(NOT_DONE, now).stream().map(TaskAdapter::toDomain)
+            return repository.findByStatusInAndDeadlineBefore(NOT_SUBMITTED, now).stream().map(TaskAdapter::toDomain)
                     .toList();
         }
 
