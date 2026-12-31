@@ -297,6 +297,7 @@ public class CollaborationService implements CollaborationUseCase {
                 }
                 case COMPLETE -> {
                     Access.requireOwner(actor, ctx.campaign());
+                    ctx.workspace().requireScoresOpen(); // đã chốt điểm thì không đổi kết quả nhiệm vụ
                     task.complete();
                 }
             }
@@ -399,9 +400,12 @@ public class CollaborationService implements CollaborationUseCase {
             throw new OperationNotPermittedException("Bản nháp mới nhất của nhiệm vụ chưa được duyệt");
         }
         return tx.inTransaction(() -> {
-            Task task = tasks.findById(taskId).orElseThrow(() -> new NotFoundException("Task", taskId));
-            Context fresh = load(task.getWorkspaceId());
+            Task task = tasks.findByIdForUpdate(taskId).orElseThrow(() -> new NotFoundException("Task", taskId));
+            // Khoá workspace như finalizeScores: đã chốt điểm thì không cho task thành DONE nữa (DONE mà thiếu điểm
+            // sẽ chặn chi trả vĩnh viễn, và phần chốt đã tính task này 0%).
+            Context fresh = loadForUpdate(task.getWorkspaceId());
             Access.requireParticipant(actor, fresh.campaign(), fresh.invitation());
+            fresh.workspace().requireScoresOpen();
             task.completeApprovedDraft();
             return tasks.save(task);
         });
