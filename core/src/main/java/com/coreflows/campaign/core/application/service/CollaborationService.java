@@ -293,7 +293,7 @@ public class CollaborationService implements CollaborationUseCase {
                 }
                 case REQUEST_REVISION -> {
                     Access.requireOwner(actor, ctx.campaign());
-                    task.requestRevision();
+                    task.requestRevision(clock.instant());
                 }
                 case COMPLETE -> {
                     Access.requireOwner(actor, ctx.campaign());

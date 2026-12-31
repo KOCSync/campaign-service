@@ -131,8 +131,14 @@ public class Task {
         transition(TaskStatus.SUBMITTED, TaskStatus.IN_PROGRESS, TaskStatus.OVERDUE);
     }
 
-    /** Business yêu cầu làm lại. */
-    public void requestRevision() {
+    /**
+     * Business yêu cầu làm lại, giữ hạn hiện tại. Hạn đã qua thì phải đặt hạn nộp lại mới ({@link #reopenForRevision}),
+     * nếu không task về IN_PROGRESS với hạn cũ và bị job gắn cờ quá hạn ngay dù KOC đã nộp đúng hạn.
+     */
+    public void requestRevision(Instant now) {
+        if (deadline != null && now.isAfter(deadline)) {
+            throw new DomainRuleViolationException("Hạn nhiệm vụ đã qua — đặt hạn nộp lại mới khi yêu cầu sửa");
+        }
         transition(TaskStatus.IN_PROGRESS, TaskStatus.SUBMITTED);
     }
 
