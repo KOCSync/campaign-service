@@ -12,14 +12,14 @@ import java.util.UUID;
 /**
  * Nhiệm vụ của KOC trong workspace. State Machine 2:
  * pending → in_progress → submitted → done; submitted → in_progress khi bị yêu cầu sửa;
- * chưa done mà quá deadline → overdue (BR-5.3), overdue → submitted khi KOC nộp trễ.
+ * chưa nộp (pending / in_progress) mà quá deadline → overdue (BR-5.3), overdue → submitted khi KOC nộp trễ.
+ * Đã submitted thì không bị overdue: KOC đã nộp đúng hạn, đang chờ Business duyệt (thứ tự SM2: DONE > SUBMITTED > OVERDUE).
  * <p>Mô hình chi trả theo task ({@link PaymentModel#TASK_WEIGHTED}): {@code weightPercent} là tỷ lệ % thù lao
  * của task, {@code score} là điểm 0–10 Business chấm sau khi task DONE.
  */
 public class Task {
 
-    private static final Set<TaskStatus> CAN_GO_OVERDUE =
-            EnumSet.of(TaskStatus.PENDING, TaskStatus.IN_PROGRESS, TaskStatus.SUBMITTED);
+    private static final Set<TaskStatus> CAN_GO_OVERDUE = EnumSet.of(TaskStatus.PENDING, TaskStatus.IN_PROGRESS);
 
     private final UUID id;
     private final UUID workspaceId;
@@ -131,8 +131,14 @@ public class Task {
         transition(TaskStatus.SUBMITTED, TaskStatus.IN_PROGRESS, TaskStatus.OVERDUE);
     }
 
-    /** Business yêu cầu làm lại. */
-    public void requestRevision() {
+    /**
+     * Business yêu cầu làm lại, giữ hạn hiện tại. Hạn đã qua thì phải đặt hạn nộp lại mới ({@link #reopenForRevision}),
+     * nếu không task về IN_PROGRESS với hạn cũ và bị job gắn cờ quá hạn ngay dù KOC đã nộp đúng hạn.
+     */
+    public void requestRevision(Instant now) {
+        if (deadline != null && now.isAfter(deadline)) {
+            throw new DomainRuleViolationException("Hạn nhiệm vụ đã qua — đặt hạn nộp lại mới khi yêu cầu sửa");
+        }
         transition(TaskStatus.IN_PROGRESS, TaskStatus.SUBMITTED);
     }
 
@@ -165,7 +171,7 @@ public class Task {
         transition(TaskStatus.DONE, TaskStatus.PENDING, TaskStatus.IN_PROGRESS, TaskStatus.SUBMITTED, TaskStatus.OVERDUE);
     }
 
-    /** Job hệ thống gắn cờ quá hạn (BR-5.3). */
+    /** Job hệ thống gắn cờ quá hạn (BR-5.3) — chỉ task chưa nộp; task đang chờ duyệt (SUBMITTED) giữ nguyên. */
     public boolean markOverdueIfLate(Instant now) {
         if (deadline == null || !now.isAfter(deadline) || !CAN_GO_OVERDUE.contains(status)) {
             return false;
