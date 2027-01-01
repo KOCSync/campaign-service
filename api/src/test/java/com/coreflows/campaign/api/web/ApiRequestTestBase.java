@@ -35,7 +35,10 @@ import static org.mockito.Mockito.when;
 @Import({SecurityConfig.class, GlobalExceptionHandler.class})
 @TestPropertySource(properties = {
         "campaign.notification.internal-secret=" + ApiRequestTestBase.INTERNAL_SECRET,
-        "spring.jackson.mapper.accept-case-insensitive-enums=true"
+        "spring.jackson.mapper.accept-case-insensitive-enums=true",
+        // Giữ đồng bộ với apps/src/main/resources/application.yml
+        "spring.jackson.deserialization.accept-float-as-int=false",
+        "spring.jackson.deserialization.fail-on-numbers-for-enums=true"
 })
 abstract class ApiRequestTestBase {
 

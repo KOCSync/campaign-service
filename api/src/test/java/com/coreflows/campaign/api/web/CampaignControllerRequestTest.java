@@ -7,7 +7,6 @@ import com.coreflows.campaign.core.domain.exception.DomainRuleViolationException
 import com.coreflows.campaign.core.domain.exception.NotFoundException;
 import com.coreflows.campaign.core.domain.exception.OperationNotPermittedException;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -491,8 +490,6 @@ class CampaignControllerRequestTest extends ApiRequestTestBase {
             mvc.perform(json(BUSINESS, put(url), body)).andExpect(status().isBadRequest());
         }
 
-        @Disabled("BUG: KpiItem.targetValue không có ràng buộc (Dtos.java KpiItem), domain Campaign.replaceKpis cũng không kiểm"
-                + " → mục tiêu KPI âm được lưu")
         @Test
         void targetValue_am_phai_400() throws Exception {
             mvc.perform(json(BUSINESS, put(url), "{\"kpis\":[{\"kpiName\":\"views\",\"targetValue\":-100}]}"))
@@ -541,8 +538,6 @@ class CampaignControllerRequestTest extends ApiRequestTestBase {
                     .andExpect(status().isBadRequest());
         }
 
-        @Disabled("BUG: MilestoneItem.weightPercent thiếu @Digits(fraction=2) (Dtos.java MilestoneItem) trong khi TaskRequest có"
-                + " → 33.333 được nhận")
         @Test
         void weight_qua_2_chu_so_thap_phan_phai_400() throws Exception {
             mvc.perform(json(BUSINESS, put(url), "{\"milestones\":[{\"name\":\"M\",\"weightPercent\":33.333}]}"))
@@ -666,21 +661,11 @@ class CampaignControllerRequestTest extends ApiRequestTestBase {
 
         private final String url = BASE + "/" + ID + "/budget-changes";
 
-        @Disabled("BUG: CampaignController.budgetHistory dùng @PreAuthorize(\"hasRole('BUSINESS', 'ADMIN', 'MODERATOR')\")"
-                + " — hasRole chỉ nhận 1 tham số nên biểu thức lỗi khi đánh giá, mọi role đều bị từ chối. Phải là hasAnyRole")
         @ParameterizedTest
         @ValueSource(strings = {BUSINESS, ADMIN, MODERATOR})
         void happy_200(String role) throws Exception {
             mvc.perform(as(role, get(url))).andExpect(status().isOk())
                     .andExpect(jsonPath("$[0].newBudget").value(200));
-        }
-
-        @Test
-        void hien_tai_business_cung_bi_tu_choi_do_bieu_thuc_preauthorize_sai() throws Exception {
-            // Ghi nhận hành vi hiện tại của bug trên (không phải 200). Xoá test này khi sửa thành hasAnyRole.
-            // SpEL không tìm được hasRole(String,String,String) → IllegalArgumentException → GlobalExceptionHandler trả 400.
-            mvc.perform(as(BUSINESS, get(url))).andExpect(status().isBadRequest());
-            verify(campaigns, never()).budgetHistory(any(), any());
         }
 
         @Test

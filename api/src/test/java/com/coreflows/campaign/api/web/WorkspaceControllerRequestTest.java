@@ -8,7 +8,6 @@ import com.coreflows.campaign.core.domain.exception.DomainRuleViolationException
 import com.coreflows.campaign.core.domain.exception.NotFoundException;
 import com.coreflows.campaign.core.domain.exception.OperationNotPermittedException;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -373,8 +372,6 @@ class WorkspaceControllerRequestTest extends ApiRequestTestBase {
             verify(collaboration, never()).scoreTask(any(), any(), anyInt());
         }
 
-        @Disabled("BUG: TaskScoreRequest.score là Integer, Jackson mặc định ACCEPT_FLOAT_AS_INT nên 7.5 bị cắt thành 7"
-                + " mà không báo lỗi (Dtos.java TaskScoreRequest)")
         @Test
         void diem_thap_phan_phai_400() throws Exception {
             mvc.perform(json(BUSINESS, put(TASK + "/score"), "{\"score\":7.5}")).andExpect(status().isBadRequest());

@@ -153,8 +153,6 @@ class InvitationControllerRequestTest extends ApiRequestTestBase {
                     .andExpect(status().isUnauthorized());
         }
 
-        @org.junit.jupiter.api.Disabled("BUG: InviteRequest.offeredFee là long, Jackson mặc định ACCEPT_FLOAT_AS_INT"
-                + " nên 1.5 bị cắt thành 1 mà không báo lỗi (Dtos.java InviteRequest)")
         @Test
         void offeredFee_so_thap_phan_phai_400() throws Exception {
             mvc.perform(json(BUSINESS, post(INVITE_URL), VALID_INVITE.replace("500000", "500000.5")))

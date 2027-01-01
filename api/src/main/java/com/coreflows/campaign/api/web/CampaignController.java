@@ -171,7 +171,7 @@ public class CampaignController {
     }
 
     @GetMapping("/{id}/budget-changes")
-    @PreAuthorize("hasRole('BUSINESS', 'ADMIN', 'MODERATOR')")
+    @PreAuthorize("hasAnyRole('BUSINESS', 'ADMIN', 'MODERATOR')")
     public List<BudgetChangeResponse> budgetHistory(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
         return campaigns.budgetHistory(JwtClaims.toActor(jwt), id).stream().map(BudgetChangeResponse::from).toList();
     }
