@@ -50,6 +50,8 @@ class CampaignEndRulesTest {
     private final List<Workspace> workspaces = new ArrayList<>();
     private final List<Task> tasks = new ArrayList<>();
     private final Map<UUID, Integer> workspaceLocks = new HashMap<>();
+    /** Số lần đã khoá workspace tại thời điểm khoá task của nó — 0 nghĩa là task được khoá trước workspace. */
+    private final List<Integer> taskLocksBeforeWorkspace = new ArrayList<>();
     private int taskSaves;
 
     private Workspace ws;
@@ -314,6 +316,17 @@ class CampaignEndRulesTest {
     }
 
     @Test
+    void finalizeLocksTasksBeforeWorkspace() {
+        Task kpi = task(ws, "100", 1000L);
+        done(kpi);
+        end(CampaignStatus.COMPLETED);
+        collab().finalizeScores(business, ws.getId());
+        // Cùng thứ tự task → workspace như recordKpiResult / scoreTask: không deadlock khi job ghi số đo chạy song song.
+        assertThat(taskLocksBeforeWorkspace).containsExactly(0);
+        assertThat(workspaceLocks).containsEntry(ws.getId(), 1);
+    }
+
+    @Test
     void endedCampaignKeepsManualOverride() {
         Task kpi = task(ws, "100", 1000L);
         done(kpi);
@@ -497,6 +510,10 @@ class CampaignEndRulesTest {
     private TaskRepositoryPort taskRepo() {
         return proxy(TaskRepositoryPort.class, (name, args) -> switch (name) {
             case "findById", "findByIdForUpdate" -> tasks.stream().filter(t -> t.getId().equals(args[0])).findFirst();
+            case "findByWorkspaceIdForUpdate" -> {
+                taskLocksBeforeWorkspace.add(workspaceLocks.getOrDefault((UUID) args[0], 0));
+                yield tasks.stream().filter(t -> t.getWorkspaceId().equals(args[0])).toList();
+            }
             case "findByWorkspaceId" -> tasks.stream().filter(t -> t.getWorkspaceId().equals(args[0])).toList();
             case "findByWorkspaceIds" -> {
                 @SuppressWarnings("unchecked")

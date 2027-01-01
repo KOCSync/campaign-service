@@ -500,7 +500,7 @@ class CollaborationEdgeCaseTest {
                         if (i >= 0) tasks.set(i, t); else tasks.add(t);
                         yield t;
                     }
-                    case "findByWorkspaceId", "findOverdueCandidates" -> List.copyOf(tasks);
+                    case "findByWorkspaceId", "findByWorkspaceIdForUpdate", "findOverdueCandidates" -> List.copyOf(tasks);
                     case "delete" -> {
                         tasks.removeIf(x -> x.getId().equals(args[0]));
                         yield null;

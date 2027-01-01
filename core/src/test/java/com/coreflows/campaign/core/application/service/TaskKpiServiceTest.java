@@ -254,7 +254,7 @@ class TaskKpiServiceTest {
                         tasks.add(t);
                         yield t;
                     }
-                    case "findByWorkspaceId" -> List.copyOf(tasks);
+                    case "findByWorkspaceId", "findByWorkspaceIdForUpdate" -> List.copyOf(tasks);
                     case "findById", "findByIdForUpdate" ->
                             tasks.stream().filter(t -> t.getId().equals(args[0])).findFirst();
                     default -> throw new UnsupportedOperationException(method.getName());

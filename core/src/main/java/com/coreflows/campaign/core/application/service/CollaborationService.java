@@ -245,11 +245,15 @@ public class CollaborationService implements CollaborationUseCase {
     @Override
     public WorkspaceView finalizeScores(Actor actor, UUID workspaceId) {
         return tx.inTransaction(() -> {
+            // Khoá task TRƯỚC workspace (cùng thứ tự scoreTask / overrideAchievedPercent / recordKpiResult): chốt có
+            // thể ghi task (KPI thiếu số đo → 0%), khoá ngược thứ tự sẽ deadlock với job ghi số đo KPI.
+            tasks.findByWorkspaceIdForUpdate(workspaceId);
             Context ctx = loadForUpdate(workspaceId);
             Access.requireOwner(actor, ctx.campaign());
             if (ctx.workspace().isScoresFinalized()) {
                 return ctx.view();
             }
+            // Đọc lại sau khi giữ khoá workspace: task tạo chen giữa hai lần khoá (createTask khoá workspace) vẫn được tính.
             List<Task> list = tasks.findByWorkspaceId(workspaceId);
             if (list.isEmpty()) {
                 throw new DomainRuleViolationException("KOC chưa có nhiệm vụ nào");

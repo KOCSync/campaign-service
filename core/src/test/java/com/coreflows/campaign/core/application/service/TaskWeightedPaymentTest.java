@@ -262,7 +262,7 @@ class TaskWeightedPaymentTest {
                         tasks.add(t);
                         yield t;
                     }
-                    case "findByWorkspaceId" -> List.copyOf(tasks);
+                    case "findByWorkspaceId", "findByWorkspaceIdForUpdate" -> List.copyOf(tasks);
                     case "delete" -> {
                         tasks.removeIf(x -> x.getId().equals(args[0]));
                         yield null;
