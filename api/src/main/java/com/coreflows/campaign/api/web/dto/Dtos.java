@@ -98,7 +98,19 @@ public final class Dtos {
     public record TaskRequest(@NotBlank @Size(max = 255) String title, String description,
                                  @NotNull(message = "deadline: bắt buộc — chọn hạn chót cho nhiệm vụ") Instant deadline,
                                  @DecimalMin(value = "0", inclusive = false) @DecimalMax("100")
-                                 @Digits(integer = 3, fraction = 2) BigDecimal weightPercent) {
+                                 @Digits(integer = 3, fraction = 2) BigDecimal weightPercent,
+                                 @Min(value = 1, message = "kpiTargetViews: mục tiêu lượt xem phải lớn hơn 0") Long kpiTargetViews,
+                                 @Min(value = 1, message = "kpiTargetLikes: mục tiêu lượt like phải lớn hơn 0") Long kpiTargetLikes) {
+    }
+
+    /** Business chỉnh tay % đạt KPI của task (0–100, tối đa 2 chữ số thập phân). */
+    public record AchievedPercentRequest(@NotNull @DecimalMin("0") @DecimalMax("100")
+                                         @Digits(integer = 3, fraction = 2) BigDecimal achievedPercent) {
+    }
+
+    /** content-service báo số liệu KPI thực tế của task (tổng các bài VERIFIED, mốc đăng + 7 ngày). */
+    public record KpiResultRequest(@NotNull @Min(0) Long views, @NotNull @Min(0) Long likes,
+                                   @NotNull Instant measuredAt) {
     }
 
     public record TaskWeightRequest(@NotNull @DecimalMin(value = "0", inclusive = false) @DecimalMax("100")
@@ -208,25 +220,36 @@ public final class Dtos {
 
     /** {@code weightPercent} / {@code score}: chỉ có ở campaign trả theo tỷ lệ task; score null = chưa chấm. */
     public record TaskResponse(UUID id, UUID workspaceId, String title, String description, Instant deadline,
-                               TaskStatus status, BigDecimal weightPercent, Integer score, Audit audit) {
+                               TaskStatus status, BigDecimal weightPercent, Integer score,
+                               Long kpiTargetViews, Long kpiTargetLikes, Long kpiActualViews, Long kpiActualLikes,
+                               Instant kpiMeasuredAt, BigDecimal achievedPercent, boolean achievedPercentOverridden,
+                               Audit audit) {
 
         public static TaskResponse from(Task t) {
             return new TaskResponse(t.getId(), t.getWorkspaceId(), t.getTitle(), t.getDescription(), t.getDeadline(),
-                    t.getStatus(), t.getWeightPercent(), t.getScore(), Audit.from(t.getAudit()));
+                    t.getStatus(), t.getWeightPercent(), t.getScore(),
+                    t.getKpiTargetViews(), t.getKpiTargetLikes(), t.getKpiActualViews(), t.getKpiActualLikes(),
+                    t.getKpiMeasuredAt(), t.getAchievedPercent(), t.isAchievedPercentOverridden(),
+                    Audit.from(t.getAudit()));
         }
     }
 
     /** Task OVERDUE kèm context chiến dịch — FE cần campaignId/campaignName để hiển thị ở B-02. */
     public record TaskWithCampaignResponse(UUID id, UUID workspaceId, String title, String description,
                                            Instant deadline, TaskStatus status, BigDecimal weightPercent,
-                                           Integer score, Audit audit,
+                                           Integer score,
+                                           Long kpiTargetViews, Long kpiTargetLikes, Long kpiActualViews,
+                                           Long kpiActualLikes, Instant kpiMeasuredAt, BigDecimal achievedPercent,
+                                           boolean achievedPercentOverridden, Audit audit,
                                            UUID campaignId, String campaignName, UUID kocId) {
 
         public static TaskWithCampaignResponse from(CollaborationUseCase.TaskWithContext twc) {
             Task t = twc.task();
             return new TaskWithCampaignResponse(t.getId(), t.getWorkspaceId(), t.getTitle(), t.getDescription(),
-                    t.getDeadline(), t.getStatus(), t.getWeightPercent(), t.getScore(), Audit.from(t.getAudit()),
-                    twc.campaignId(), twc.campaignName(), twc.kocId());
+                    t.getDeadline(), t.getStatus(), t.getWeightPercent(), t.getScore(),
+                    t.getKpiTargetViews(), t.getKpiTargetLikes(), t.getKpiActualViews(), t.getKpiActualLikes(),
+                    t.getKpiMeasuredAt(), t.getAchievedPercent(), t.isAchievedPercentOverridden(),
+                    Audit.from(t.getAudit()), twc.campaignId(), twc.campaignName(), twc.kocId());
         }
     }
 

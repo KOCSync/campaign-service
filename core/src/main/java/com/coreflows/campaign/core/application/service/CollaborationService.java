@@ -26,6 +26,7 @@ import com.coreflows.campaign.core.domain.model.PaymentModel;
 import com.coreflows.campaign.core.domain.model.Task;
 import com.coreflows.campaign.core.domain.model.TaskStatus;
 import com.coreflows.campaign.core.domain.model.Workspace;
+import com.coreflows.campaign.core.domain.model.WorkspaceStatus;
 
 import java.math.BigDecimal;
 import java.time.Clock;
@@ -120,7 +121,7 @@ public class CollaborationService implements CollaborationUseCase {
 
     @Override
     public Task createTask(Actor actor, UUID workspaceId, String title, String description, Instant deadline,
-                           BigDecimal weightPercent) {
+                           BigDecimal weightPercent, Long kpiTargetViews, Long kpiTargetLikes) {
         return tx.inTransaction(() -> {
             Context ctx = loadForUpdate(workspaceId);
             Access.requireOwner(actor, ctx.campaign());
@@ -130,15 +131,17 @@ public class CollaborationService implements CollaborationUseCase {
             if (weightPercent == null) {
                 throw new DomainRuleViolationException("Nhập tỷ lệ % thù lao cho nhiệm vụ");
             }
+            requireKpiAllowed(ctx.campaign(), kpiTargetViews, kpiTargetLikes);
             BigDecimal weight = Task.validWeight(weightPercent);
             requireWeightTotal(workspaceId, null, weight);
-            return tasks.save(Task.create(workspaceId, title, description, deadline, weight));
+            return tasks.save(Task.create(workspaceId, title, description, deadline, weight,
+                    kpiTargetViews, kpiTargetLikes));
         });
     }
 
     @Override
     public Task updateTask(Actor actor, UUID taskId, String title, String description, Instant deadline,
-                           BigDecimal weightPercent) {
+                           BigDecimal weightPercent, Long kpiTargetViews, Long kpiTargetLikes) {
         return tx.inTransaction(() -> {
             Task task = tasks.findByIdForUpdate(taskId).orElseThrow(() -> new NotFoundException("Task", taskId));
             Context ctx = loadForUpdate(task.getWorkspaceId());
@@ -149,10 +152,12 @@ public class CollaborationService implements CollaborationUseCase {
                 throw new DomainRuleViolationException("Nhập tỷ lệ % thù lao cho nhiệm vụ");
             }
             task.requireNotStarted();
+            requireKpiAllowed(ctx.campaign(), kpiTargetViews, kpiTargetLikes);
             BigDecimal weight = Task.validWeight(weightPercent);
             requireWeightTotal(task.getWorkspaceId(), taskId, weight);
             task.edit(title, description, deadline);
             task.changeWeight(weight);
+            task.changeKpiTargets(kpiTargetViews, kpiTargetLikes);
             return tasks.save(task);
         });
     }
@@ -199,6 +204,44 @@ public class CollaborationService implements CollaborationUseCase {
     }
 
     @Override
+    public Task overrideAchievedPercent(Actor actor, UUID taskId, BigDecimal achievedPercent) {
+        return tx.inTransaction(() -> {
+            Task task = tasks.findByIdForUpdate(taskId).orElseThrow(() -> new NotFoundException("Task", taskId));
+            Context ctx = loadForUpdate(task.getWorkspaceId());
+            Access.requireOwner(actor, ctx.campaign());
+            requireTaskWeighted(ctx.campaign());
+            ctx.workspace().requireScoresOpen();
+            task.overrideAchievedPercent(achievedPercent);
+            return tasks.save(task);
+        });
+    }
+
+    @Override
+    public boolean recordKpiResult(UUID taskId, long views, long likes, Instant measuredAt) {
+        return tx.inTransaction(() -> {
+            // Cùng thứ tự khoá như scoreTask / finalizeScores (task rồi workspace): không ghi % sau khi đã chốt.
+            Task task = tasks.findByIdForUpdate(taskId).orElseThrow(() -> new NotFoundException("Task", taskId));
+            Context ctx = loadForUpdate(task.getWorkspaceId());
+            if (!isTaskWeighted(ctx.campaign()) || !task.hasKpi()) {
+                return false;
+            }
+            if (ctx.workspace().isScoresFinalized() || ctx.workspace().getStatus() == WorkspaceStatus.CANCELLED) {
+                throw new ConflictException("Điểm và tỷ lệ task đã được chốt, không ghi số liệu KPI nữa");
+            }
+            task.recordKpiResult(views, likes, measuredAt);
+            tasks.save(task);
+            return true;
+        });
+    }
+
+    /** Mục tiêu KPI chỉ dùng cho mô hình trả theo tỷ lệ task; giá cố định không có KPI. */
+    private static void requireKpiAllowed(Campaign campaign, Long kpiTargetViews, Long kpiTargetLikes) {
+        if ((kpiTargetViews != null || kpiTargetLikes != null) && !isTaskWeighted(campaign)) {
+            throw new DomainRuleViolationException("Chiến dịch trả giá cố định — không đặt mục tiêu KPI cho nhiệm vụ");
+        }
+    }
+
+    @Override
     public WorkspaceView finalizeScores(Actor actor, UUID workspaceId) {
         return tx.inTransaction(() -> {
             Context ctx = loadForUpdate(workspaceId);
@@ -218,10 +261,14 @@ public class CollaborationService implements CollaborationUseCase {
                 if (notDone > 0 && !ctx.campaign().isFinished()) {
                     throw new DomainRuleViolationException("Còn " + notDone + " nhiệm vụ chưa hoàn thành");
                 }
-                long unscored = list.stream()
-                        .filter(t -> t.getStatus() == TaskStatus.DONE && t.getScore() == null).count();
-                if (unscored > 0) {
-                    throw new DomainRuleViolationException("Còn " + unscored + " nhiệm vụ chưa chấm điểm");
+                // "Chưa chấm": task KPI chưa có % đạt (chờ số liệu đăng + 7 ngày hoặc Business chỉnh tay), task thường chưa có điểm.
+                long unscored = list.stream().filter(t -> t.isUnrated() && !t.hasKpi()).count();
+                long unmeasured = list.stream().filter(t -> t.isUnrated() && t.hasKpi()).count();
+                if (unscored > 0 || unmeasured > 0) {
+                    List<String> parts = new ArrayList<>();
+                    if (unscored > 0) parts.add(unscored + " nhiệm vụ chưa chấm điểm");
+                    if (unmeasured > 0) parts.add(unmeasured + " nhiệm vụ chưa có % KPI");
+                    throw new DomainRuleViolationException("Còn " + String.join(", ", parts));
                 }
             }
             boolean legacyFixed = !isTaskWeighted(ctx.campaign())

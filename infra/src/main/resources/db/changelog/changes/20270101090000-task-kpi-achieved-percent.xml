@@ -1,0 +1,106 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+            https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <changeSet id="20270101090000-add-column-tasks-kpi_target_views" author="PhamPhucThien">
+        <preConditions onFail="MARK_RAN">
+            <tableExists tableName="tasks"/>
+            <not><columnExists tableName="tasks" columnName="kpi_target_views"/></not>
+        </preConditions>
+        <comment>Mục tiêu lượt xem của task (task_weighted). NULL = không đặt mục tiêu lượt xem.</comment>
+        <sql>
+            ALTER TABLE tasks ADD COLUMN kpi_target_views bigint;
+        </sql>
+        <rollback>
+            <sql>ALTER TABLE tasks DROP COLUMN kpi_target_views;</sql>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="20270101090010-add-column-tasks-kpi_target_likes" author="PhamPhucThien">
+        <preConditions onFail="MARK_RAN">
+            <tableExists tableName="tasks"/>
+            <not><columnExists tableName="tasks" columnName="kpi_target_likes"/></not>
+        </preConditions>
+        <comment>Mục tiêu lượt like của task (task_weighted). NULL = không đặt mục tiêu lượt like.</comment>
+        <sql>
+            ALTER TABLE tasks ADD COLUMN kpi_target_likes bigint;
+        </sql>
+        <rollback>
+            <sql>ALTER TABLE tasks DROP COLUMN kpi_target_likes;</sql>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="20270101090020-add-column-tasks-kpi_actual_views" author="PhamPhucThien">
+        <preConditions onFail="MARK_RAN">
+            <tableExists tableName="tasks"/>
+            <not><columnExists tableName="tasks" columnName="kpi_actual_views"/></not>
+        </preConditions>
+        <comment>Tổng lượt xem thực tế các bài VERIFIED của task, chốt tại mốc đăng + 7 ngày (content-service báo về).</comment>
+        <sql>
+            ALTER TABLE tasks ADD COLUMN kpi_actual_views bigint;
+        </sql>
+        <rollback>
+            <sql>ALTER TABLE tasks DROP COLUMN kpi_actual_views;</sql>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="20270101090030-add-column-tasks-kpi_actual_likes" author="PhamPhucThien">
+        <preConditions onFail="MARK_RAN">
+            <tableExists tableName="tasks"/>
+            <not><columnExists tableName="tasks" columnName="kpi_actual_likes"/></not>
+        </preConditions>
+        <comment>Tổng lượt like thực tế các bài VERIFIED của task, chốt tại mốc đăng + 7 ngày.</comment>
+        <sql>
+            ALTER TABLE tasks ADD COLUMN kpi_actual_likes bigint;
+        </sql>
+        <rollback>
+            <sql>ALTER TABLE tasks DROP COLUMN kpi_actual_likes;</sql>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="20270101090040-add-column-tasks-kpi_measured_at" author="PhamPhucThien">
+        <preConditions onFail="MARK_RAN">
+            <tableExists tableName="tasks"/>
+            <not><columnExists tableName="tasks" columnName="kpi_measured_at"/></not>
+        </preConditions>
+        <comment>Thời điểm lấy số liệu KPI thực tế.</comment>
+        <sql>
+            ALTER TABLE tasks ADD COLUMN kpi_measured_at timestamptz;
+        </sql>
+        <rollback>
+            <sql>ALTER TABLE tasks DROP COLUMN kpi_measured_at;</sql>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="20270101090050-add-column-tasks-achieved_percent" author="PhamPhucThien">
+        <preConditions onFail="MARK_RAN">
+            <tableExists tableName="tasks"/>
+            <not><columnExists tableName="tasks" columnName="achieved_percent"/></not>
+        </preConditions>
+        <comment>% đạt KPI của task (0..100, trần 100). Job tự tính hoặc Business chỉnh tay. Thay cho score với task có KPI.</comment>
+        <sql>
+            ALTER TABLE tasks ADD COLUMN achieved_percent numeric(5,2);
+        </sql>
+        <rollback>
+            <sql>ALTER TABLE tasks DROP COLUMN achieved_percent;</sql>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="20270101090060-add-column-tasks-achieved_percent_overridden" author="PhamPhucThien">
+        <preConditions onFail="MARK_RAN">
+            <tableExists tableName="tasks"/>
+            <not><columnExists tableName="tasks" columnName="achieved_percent_overridden"/></not>
+        </preConditions>
+        <comment>true = Business đã chỉnh tay % đạt; số liệu đo lại không ghi đè.</comment>
+        <sql>
+            ALTER TABLE tasks ADD COLUMN achieved_percent_overridden boolean;
+        </sql>
+        <rollback>
+            <sql>ALTER TABLE tasks DROP COLUMN achieved_percent_overridden;</sql>
+        </rollback>
+    </changeSet>
+
+</databaseChangeLog>

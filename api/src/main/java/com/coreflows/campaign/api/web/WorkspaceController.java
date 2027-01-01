@@ -1,6 +1,7 @@
 package com.coreflows.campaign.api.web;
 
 import com.coreflows.campaign.api.security.JwtClaims;
+import com.coreflows.campaign.api.web.dto.Dtos.AchievedPercentRequest;
 import com.coreflows.campaign.api.web.dto.Dtos.MessageRequest;
 import com.coreflows.campaign.api.web.dto.Dtos.MessageResponse;
 import com.coreflows.campaign.api.web.dto.Dtos.PageResponse;
@@ -75,7 +76,8 @@ public class WorkspaceController {
     public TaskResponse createTask(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id,
                                    @Valid @RequestBody TaskRequest request) {
         return TaskResponse.from(collaboration.createTask(JwtClaims.toActor(jwt), id, request.title(),
-                request.description(), request.deadline(), request.weightPercent()));
+                request.description(), request.deadline(), request.weightPercent(),
+                request.kpiTargetViews(), request.kpiTargetLikes()));
     }
 
     /** Sửa nhiệm vụ KOC chưa bắt đầu (tiêu đề, mô tả, hạn, tỷ lệ %). */
@@ -84,7 +86,8 @@ public class WorkspaceController {
     public TaskResponse updateTask(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id,
                                    @Valid @RequestBody TaskRequest request) {
         return TaskResponse.from(collaboration.updateTask(JwtClaims.toActor(jwt), id, request.title(),
-                request.description(), request.deadline(), request.weightPercent()));
+                request.description(), request.deadline(), request.weightPercent(),
+                request.kpiTargetViews(), request.kpiTargetLikes()));
     }
 
     /** Xoá nhiệm vụ KOC chưa bắt đầu. */
@@ -109,6 +112,15 @@ public class WorkspaceController {
     public TaskResponse scoreTask(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id,
                                   @Valid @RequestBody TaskScoreRequest request) {
         return TaskResponse.from(collaboration.scoreTask(JwtClaims.toActor(jwt), id, request.score()));
+    }
+
+    /** Mô hình task_weighted, task có mục tiêu KPI: Business chỉnh tay % đạt (0–100) cho task DONE, trước khi chốt. */
+    @PutMapping("/tasks/{id}/achieved-percent")
+    @PreAuthorize("hasRole('BUSINESS')")
+    public TaskResponse overrideAchievedPercent(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id,
+                                                @Valid @RequestBody AchievedPercentRequest request) {
+        return TaskResponse.from(collaboration.overrideAchievedPercent(JwtClaims.toActor(jwt), id,
+                request.achievedPercent()));
     }
 
     /** Mô hình task_weighted: chốt điểm (mọi task DONE + có điểm, tổng 100%). payment-service cũng gọi trước khi chi. */
