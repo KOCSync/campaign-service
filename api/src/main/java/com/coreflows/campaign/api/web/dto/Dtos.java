@@ -226,20 +226,24 @@ public final class Dtos {
         }
     }
 
-    /** {@code weightPercent} / {@code score}: chỉ có ở campaign trả theo tỷ lệ task; score null = chưa chấm. */
+    /**
+     * {@code weightPercent} / {@code score}: chỉ có ở campaign trả theo tỷ lệ task; score null = chưa chấm.
+     * {@code kpiMeasuredPercent}: % tự tính từ số đo (null = chưa có số đo) — chỉnh tay thấp hơn thì cần lý do.
+     * {@code editable}: KOC chưa bắt đầu (PENDING hoặc OVERDUE từ PENDING) → Business sửa/xoá được.
+     */
     public record TaskResponse(UUID id, UUID workspaceId, String title, String description, Instant deadline,
                                TaskStatus status, BigDecimal weightPercent, Integer score,
                                Long kpiTargetViews, Long kpiTargetLikes, Long kpiActualViews, Long kpiActualLikes,
                                Instant kpiMeasuredAt, BigDecimal achievedPercent, boolean achievedPercentOverridden,
-                               String achievedPercentReason, TaskStatus statusBeforeOverdue, boolean editable,
-                               Audit audit) {
+                               BigDecimal kpiMeasuredPercent, String achievedPercentReason,
+                               TaskStatus statusBeforeOverdue, boolean editable, Audit audit) {
 
         public static TaskResponse from(Task t) {
             return new TaskResponse(t.getId(), t.getWorkspaceId(), t.getTitle(), t.getDescription(), t.getDeadline(),
                     t.getStatus(), t.getWeightPercent(), t.getScore(),
                     t.getKpiTargetViews(), t.getKpiTargetLikes(), t.getKpiActualViews(), t.getKpiActualLikes(),
                     t.getKpiMeasuredAt(), t.getAchievedPercent(), t.isAchievedPercentOverridden(),
-                    t.getAchievedPercentReason(), t.getStatusBeforeOverdue(), t.isNotStarted(),
+                    t.measuredPercent(), t.getAchievedPercentReason(), t.getStatusBeforeOverdue(), t.isNotStarted(),
                     Audit.from(t.getAudit()));
         }
     }
@@ -250,8 +254,8 @@ public final class Dtos {
                                            Integer score,
                                            Long kpiTargetViews, Long kpiTargetLikes, Long kpiActualViews,
                                            Long kpiActualLikes, Instant kpiMeasuredAt, BigDecimal achievedPercent,
-                                           boolean achievedPercentOverridden, String achievedPercentReason,
-                                           TaskStatus statusBeforeOverdue, boolean editable, Audit audit,
+                                           boolean achievedPercentOverridden, BigDecimal kpiMeasuredPercent,
+                                           String achievedPercentReason, TaskStatus statusBeforeOverdue, boolean editable, Audit audit,
                                            UUID campaignId, String campaignName, UUID kocId) {
 
         public static TaskWithCampaignResponse from(CollaborationUseCase.TaskWithContext twc) {
@@ -260,7 +264,7 @@ public final class Dtos {
                     t.getDeadline(), t.getStatus(), t.getWeightPercent(), t.getScore(),
                     t.getKpiTargetViews(), t.getKpiTargetLikes(), t.getKpiActualViews(), t.getKpiActualLikes(),
                     t.getKpiMeasuredAt(), t.getAchievedPercent(), t.isAchievedPercentOverridden(),
-                    t.getAchievedPercentReason(), t.getStatusBeforeOverdue(), t.isNotStarted(),
+                    t.measuredPercent(), t.getAchievedPercentReason(), t.getStatusBeforeOverdue(), t.isNotStarted(),
                     Audit.from(t.getAudit()), twc.campaignId(), twc.campaignName(), twc.kocId());
         }
     }

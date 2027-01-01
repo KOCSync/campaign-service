@@ -431,6 +431,8 @@ class WorkspaceControllerRequestTest extends ApiRequestTestBase {
                             "{\"achievedPercent\":40,\"reason\":\"  Đăng trễ 2 ngày \"}"))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.achievedPercentReason").value("Đăng trễ 2 ngày"))
+                    .andExpect(jsonPath("$.kpiMeasuredPercent").value(80.0))
+                    .andExpect(jsonPath("$.statusBeforeOverdue").doesNotExist())
                     .andExpect(jsonPath("$.editable").value(false));
         }
 
@@ -492,6 +494,22 @@ class WorkspaceControllerRequestTest extends ApiRequestTestBase {
         void happy_200(String role) throws Exception {
             mvc.perform(as(role, get(WS + "/tasks"))).andExpect(status().isOk())
                     .andExpect(jsonPath("$[0].title").value("Quay video"));
+        }
+
+        @Test
+        void tra_trang_thai_truoc_qua_han_va_editable() throws Exception {
+            Task neverStarted = Task.restore(UUID.randomUUID(), ID, "Chưa làm", null, Instant.parse("2026-01-01T00:00:00Z"),
+                    TaskStatus.OVERDUE, TaskStatus.PENDING, BigDecimal.TEN, null, Task.Kpi.NONE, null);
+            Task started = Task.restore(UUID.randomUUID(), ID, "Đang làm", null, Instant.parse("2026-01-01T00:00:00Z"),
+                    TaskStatus.OVERDUE, TaskStatus.IN_PROGRESS, BigDecimal.TEN, null, Task.Kpi.NONE, null);
+            when(collaboration.listTasks(any(), any())).thenReturn(List.of(neverStarted, started, Fixtures.task()));
+            mvc.perform(as(BUSINESS, get(WS + "/tasks"))).andExpect(status().isOk())
+                    .andExpect(jsonPath("$[0].statusBeforeOverdue").value("PENDING"))
+                    .andExpect(jsonPath("$[0].editable").value(true))
+                    .andExpect(jsonPath("$[1].statusBeforeOverdue").value("IN_PROGRESS"))
+                    .andExpect(jsonPath("$[1].editable").value(false))
+                    .andExpect(jsonPath("$[2].editable").value(true))
+                    .andExpect(jsonPath("$[2].kpiMeasuredPercent").doesNotExist());
         }
 
         @Test
