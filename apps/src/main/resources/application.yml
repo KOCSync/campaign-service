@@ -63,6 +63,9 @@ campaign:
   notification:
     base-url: ${NOTIFICATION_SERVICE_URL:}
     internal-secret: ${NOTIFICATION_INTERNAL_SECRET:}
+  # Campaign COMPLETED: chờ bao lâu (số đo KPI đăng + 7 ngày) rồi mới cho chốt điểm với task KPI chưa có số đo = 0%.
+  kpi:
+    settle-grace: ${CAMPAIGN_KPI_SETTLE_GRACE:10d}
   jobs:
     enabled: ${CAMPAIGN_JOBS_ENABLED:true}
     interval: ${CAMPAIGN_JOBS_INTERVAL:PT1M}

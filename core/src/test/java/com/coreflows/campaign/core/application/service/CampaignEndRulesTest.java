@@ -329,6 +329,81 @@ class CampaignEndRulesTest {
     }
 
     @Test
+    void completedWithinGraceStillWaitsForMeasurement() {
+        Task kpi = task(ws, "100", 1000L);
+        done(kpi);
+        // Kết thúc lúc 2026-12-25 07:00 (giờ VN) → grace 10 ngày tới 2027-01-04 07:00; now = 2027-01-01.
+        endAt(CampaignStatus.COMPLETED, Instant.parse("2026-12-25T00:00:00Z"));
+        int before = taskSaves;
+        assertThatThrownBy(() -> collab().finalizeScores(business, ws.getId()))
+                .isInstanceOf(DomainRuleViolationException.class)
+                .hasMessage("Còn 1 nhiệm vụ chưa có % KPI — Chờ số đo KPI tới 07:00 04/01/2027 (hoặc chỉnh tay % đạt)");
+        assertThat(kpi.getAchievedPercent()).isNull();
+        assertThat(taskSaves).isEqualTo(before);
+        assertThat(ws.isScoresFinalized()).isFalse();
+        // Số đo về trong grace (workspace COMPLETED vẫn nhận) → chốt theo số đo thật.
+        collab().recordKpiResult(kpi.getId(), 600, 0, measured);
+        assertThat(collab().finalizeScores(business, ws.getId()).workspace().isScoresFinalized()).isTrue();
+        assertThat(kpi.getAchievedPercent()).isEqualByComparingTo("60");
+        assertThat(kpi.getAchievedPercentReason()).isNull();
+    }
+
+    @Test
+    void completedGraceBoundaryIsInclusive() {
+        Task kpi = task(ws, "100", 1000L);
+        done(kpi);
+        endAt(CampaignStatus.COMPLETED, now.minus(CollaborationService.DEFAULT_KPI_SETTLE_GRACE).plusNanos(1));
+        assertThatThrownBy(() -> collab().finalizeScores(business, ws.getId())).hasMessageContaining("Chờ số đo KPI tới");
+        endAt(CampaignStatus.COMPLETED, now.minus(CollaborationService.DEFAULT_KPI_SETTLE_GRACE)); // đúng mốc
+        assertThat(collab().finalizeScores(business, ws.getId()).workspace().isScoresFinalized()).isTrue();
+        assertThat(kpi.getAchievedPercent()).isEqualByComparingTo("0");
+        assertThat(kpi.getAchievedPercentReason()).isEqualTo(Task.UNMEASURED_SETTLE_REASON);
+    }
+
+    @Test
+    void completedWithinGraceAllowsManualOverrideToFinalize() {
+        Task kpi = task(ws, "100", 1000L);
+        done(kpi);
+        endAt(CampaignStatus.COMPLETED, now.minusSeconds(60));
+        collab().overrideAchievedPercent(business, kpi.getId(), new BigDecimal("30"), "KOC xoá bài sau khi đăng");
+        assertThat(collab().finalizeScores(business, ws.getId()).workspace().isScoresFinalized()).isTrue();
+        assertThat(kpi.getAchievedPercent()).isEqualByComparingTo("30");
+    }
+
+    @Test
+    void completedWithoutKnownEndTimeWaitsConservatively() {
+        Task kpi = task(ws, "100", 1000L);
+        done(kpi);
+        endAt(CampaignStatus.COMPLETED, null);
+        assertThatThrownBy(() -> collab().finalizeScores(business, ws.getId()))
+                .hasMessage("Còn 1 nhiệm vụ chưa có % KPI — Chờ số đo KPI");
+        assertThat(kpi.getAchievedPercent()).isNull();
+    }
+
+    @Test
+    void cancelledCampaignSettlesImmediately() {
+        Task kpi = task(ws, "100", 1000L);
+        done(kpi);
+        endAt(CampaignStatus.CANCELLED, now); // vừa huỷ
+        assertThat(collab().finalizeScores(business, ws.getId()).workspace().isScoresFinalized()).isTrue();
+        assertThat(kpi.getAchievedPercent()).isEqualByComparingTo("0");
+    }
+
+    @Test
+    void customGraceIsUsedAndNegativeRejected() {
+        Task kpi = task(ws, "100", 1000L);
+        done(kpi);
+        endAt(CampaignStatus.COMPLETED, now.minusSeconds(3600));
+        var service = collab();
+        service.setKpiSettleGrace(java.time.Duration.ofMinutes(30));
+        assertThat(service.finalizeScores(business, ws.getId()).workspace().isScoresFinalized()).isTrue();
+        assertThat(kpi.getAchievedPercent()).isEqualByComparingTo("0");
+        assertThatThrownBy(() -> service.setKpiSettleGrace(java.time.Duration.ofSeconds(-1)))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> service.setKpiSettleGrace(null)).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
     void endedCampaignKeepsManualOverride() {
         Task kpi = task(ws, "100", 1000L);
         done(kpi);
@@ -409,14 +484,24 @@ class CampaignEndRulesTest {
     // ================================================================ fixtures
 
     private Campaign campaign(CampaignStatus status, PaymentModel model, Integer kocQty) {
+        return campaign(status, model, kocQty, null);
+    }
+
+    private Campaign campaign(CampaignStatus status, PaymentModel model, Integer kocQty, Instant updatedAt) {
         return Campaign.restore(campaign == null ? UUID.randomUUID() : campaign.getId(), "CPNTEST", businessId,
                 new CampaignDetails("C", "PR", new BigDecimal("1000000"), kocQty, model,
                         LocalDate.of(2026, 12, 1), LocalDate.of(2027, 2, 1), List.of("tiktok")),
-                status, null, List.of(), List.of(), List.of(), null);
+                status, null, List.of(), List.of(), List.of(),
+                updatedAt == null ? null : new AuditInfo(updatedAt, null, updatedAt, null));
     }
 
+    /** Kết thúc đã quá grace mặc định (10 ngày) — luật cũ: task KPI chưa có số đo tính 0% khi chốt. */
     private void end(CampaignStatus status) {
-        campaign = campaign(status, campaign.getDetails().paymentModel(), 3);
+        endAt(status, now.minus(CollaborationService.DEFAULT_KPI_SETTLE_GRACE).minusSeconds(1));
+    }
+
+    private void endAt(CampaignStatus status, Instant endedAt) {
+        campaign = campaign(status, campaign.getDetails().paymentModel(), 3, endedAt);
         workspaces.forEach(w -> w.close(status == CampaignStatus.CANCELLED));
     }
 
