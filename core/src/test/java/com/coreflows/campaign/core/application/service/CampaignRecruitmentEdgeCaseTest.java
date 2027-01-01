@@ -9,7 +9,6 @@ import com.coreflows.campaign.core.domain.exception.ConflictException;
 import com.coreflows.campaign.core.domain.exception.DomainRuleViolationException;
 import com.coreflows.campaign.core.domain.exception.OperationNotPermittedException;
 import com.coreflows.campaign.core.domain.model.*;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -110,8 +109,6 @@ class CampaignRecruitmentEdgeCaseTest {
     }
 
     @Test
-    @Disabled("BUG: CampaignService.cancel unbox requiredKocQty (Integer null) → NullPointerException khi huỷ "
-            + "campaign nháp chưa nhập số KOC (Dtos chỉ @Positive, không @NotNull) — ra 500 thay vì huỷ được")
     void cancelDraftWithoutRequiredKocQty() {
         campaign = campaign(CampaignStatus.DRAFT, null);
         assertThat(campaignService().cancel(business, campaign.getId()).getStatus()).isEqualTo(CampaignStatus.CANCELLED);
