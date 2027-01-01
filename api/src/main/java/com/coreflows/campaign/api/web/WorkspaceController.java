@@ -114,13 +114,16 @@ public class WorkspaceController {
         return TaskResponse.from(collaboration.scoreTask(JwtClaims.toActor(jwt), id, request.score()));
     }
 
-    /** Mô hình task_weighted, task có mục tiêu KPI: Business chỉnh tay % đạt (0–100) cho task DONE, trước khi chốt. */
+    /**
+     * Mô hình task_weighted, task có mục tiêu KPI: Business chỉnh tay % đạt (0–100) cho task DONE, trước khi chốt.
+     * Thấp hơn % tự tính từ số đo (hoặc chưa có số đo) thì bắt buộc {@code reason}.
+     */
     @PutMapping("/tasks/{id}/achieved-percent")
     @PreAuthorize("hasRole('BUSINESS')")
     public TaskResponse overrideAchievedPercent(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id,
                                                 @Valid @RequestBody AchievedPercentRequest request) {
         return TaskResponse.from(collaboration.overrideAchievedPercent(JwtClaims.toActor(jwt), id,
-                request.achievedPercent()));
+                request.achievedPercent(), request.reason()));
     }
 
     /** Mô hình task_weighted: chốt điểm (mọi task DONE + có điểm, tổng 100%). payment-service cũng gọi trước khi chi. */

@@ -155,7 +155,7 @@ public class CollaborationService implements CollaborationUseCase {
             requireKpiAllowed(ctx.campaign(), kpiTargetViews, kpiTargetLikes);
             BigDecimal weight = Task.validWeight(weightPercent);
             requireWeightTotal(task.getWorkspaceId(), taskId, weight);
-            task.edit(title, description, deadline);
+            task.edit(title, description, deadline, clock.instant());
             task.changeWeight(weight);
             task.changeKpiTargets(kpiTargetViews, kpiTargetLikes);
             return tasks.save(task);
@@ -204,14 +204,14 @@ public class CollaborationService implements CollaborationUseCase {
     }
 
     @Override
-    public Task overrideAchievedPercent(Actor actor, UUID taskId, BigDecimal achievedPercent) {
+    public Task overrideAchievedPercent(Actor actor, UUID taskId, BigDecimal achievedPercent, String reason) {
         return tx.inTransaction(() -> {
             Task task = tasks.findByIdForUpdate(taskId).orElseThrow(() -> new NotFoundException("Task", taskId));
             Context ctx = loadForUpdate(task.getWorkspaceId());
             Access.requireOwner(actor, ctx.campaign());
             requireTaskWeighted(ctx.campaign());
             ctx.workspace().requireScoringOpen(); // workspace huỷ vẫn chỉnh % KPI được để chốt
-            task.overrideAchievedPercent(achievedPercent);
+            task.overrideAchievedPercent(achievedPercent, reason);
             return tasks.save(task);
         });
     }

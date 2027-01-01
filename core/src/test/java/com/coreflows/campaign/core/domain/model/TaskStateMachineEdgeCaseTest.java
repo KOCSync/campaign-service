@@ -169,7 +169,7 @@ class TaskStateMachineEdgeCaseTest {
     @Test
     void pendingTaskCanBeEditedAndTitleIsTrimmed() {
         Task t = task(TaskStatus.PENDING);
-        t.edit("  Video mới  ", "mô tả", DEADLINE.plusSeconds(1));
+        t.edit("  Video mới  ", "mô tả", DEADLINE.plusSeconds(1), NOW);
         assertThat(t.getTitle()).isEqualTo("Video mới");
         assertThat(t.getDescription()).isEqualTo("mô tả");
         assertThat(t.getDeadline()).isEqualTo(DEADLINE.plusSeconds(1));
@@ -179,7 +179,7 @@ class TaskStateMachineEdgeCaseTest {
     @ValueSource(strings = {"", "   "})
     void blankTitleIsRejectedAndNothingChanges(String title) {
         Task t = task(TaskStatus.PENDING);
-        assertThatThrownBy(() -> t.edit(title, "x", NOW)).isInstanceOf(DomainRuleViolationException.class);
+        assertThatThrownBy(() -> t.edit(title, "x", NOW, NOW)).isInstanceOf(DomainRuleViolationException.class);
         assertThat(t.getTitle()).isEqualTo("Video");
         assertThat(t.getDeadline()).isEqualTo(DEADLINE);
         assertThatThrownBy(() -> Task.create(UUID.randomUUID(), title, null, DEADLINE))
@@ -190,7 +190,7 @@ class TaskStateMachineEdgeCaseTest {
     @EnumSource(value = TaskStatus.class, names = {"IN_PROGRESS", "SUBMITTED", "DONE"})
     void startedTaskCannotBeEditedOrDeleted(TaskStatus from) {
         Task t = task(from);
-        assertThatThrownBy(() -> t.edit("Khác", null, DEADLINE)).hasMessageContaining("chưa bắt đầu");
+        assertThatThrownBy(() -> t.edit("Khác", null, DEADLINE, NOW)).hasMessageContaining("chưa bắt đầu");
         assertThatThrownBy(t::requireNotStarted).hasMessageContaining("chưa bắt đầu");
         assertThat(t.getTitle()).isEqualTo("Video");
     }

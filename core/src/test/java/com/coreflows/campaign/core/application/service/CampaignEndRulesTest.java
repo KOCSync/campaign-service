@@ -90,7 +90,7 @@ class CampaignEndRulesTest {
 
         assertThat(service.scoreTask(business, plain.getId(), 9).getScore()).isEqualTo(9);
         assertThat(service.scoreTask(business, plain.getId(), 6).getScore()).isEqualTo(6); // chấm lại tới khi chốt
-        assertThat(service.overrideAchievedPercent(business, kpi.getId(), new BigDecimal("70")).getAchievedPercent())
+        assertThat(service.overrideAchievedPercent(business, kpi.getId(), new BigDecimal("70"), "Lý do kiểm thử").getAchievedPercent())
                 .isEqualByComparingTo("70");
         assertThat(service.finalizeScores(business, ws.getId()).workspace().isScoresFinalized()).isTrue();
         assertThat(kpi.isAchievedPercentOverridden()).isTrue();
@@ -138,7 +138,7 @@ class CampaignEndRulesTest {
         assertThat(first).isEqualTo(now).isEqualTo(second);
         // Đã chốt thì không chấm lại nữa, kể cả workspace huỷ.
         assertThatThrownBy(() -> service.scoreTask(business, t.getId(), 3)).hasMessageContaining("đã được chốt");
-        assertThatThrownBy(() -> service.overrideAchievedPercent(business, t.getId(), BigDecimal.ONE))
+        assertThatThrownBy(() -> service.overrideAchievedPercent(business, t.getId(), BigDecimal.ONE, "Lý do kiểm thử"))
                 .hasMessageContaining("đã được chốt");
         assertThat(t.getScore()).isEqualTo(10);
     }
@@ -311,7 +311,9 @@ class CampaignEndRulesTest {
 
         assertThat(unmeasured.getAchievedPercent()).isEqualByComparingTo("0");
         assertThat(unmeasured.isAchievedPercentOverridden()).isFalse();
+        assertThat(unmeasured.getAchievedPercentReason()).isEqualTo("Không có số đo khi chiến dịch kết thúc");
         assertThat(measuredTask.getAchievedPercent()).isEqualByComparingTo("40");
+        assertThat(measuredTask.getAchievedPercentReason()).isNull();
         assertThat(taskSaves - before).isEqualTo(1); // chỉ lưu task được gán 0%
     }
 
@@ -330,7 +332,7 @@ class CampaignEndRulesTest {
     void endedCampaignKeepsManualOverride() {
         Task kpi = task(ws, "100", 1000L);
         done(kpi);
-        collab().overrideAchievedPercent(business, kpi.getId(), new BigDecimal("55"));
+        collab().overrideAchievedPercent(business, kpi.getId(), new BigDecimal("55"), "Lý do kiểm thử");
         end(CampaignStatus.COMPLETED);
         collab().finalizeScores(business, ws.getId());
         assertThat(kpi.getAchievedPercent()).isEqualByComparingTo("55");
@@ -373,7 +375,7 @@ class CampaignEndRulesTest {
         end(CampaignStatus.CANCELLED);
         var service = collab();
         service.finalizeScores(business, ws.getId());
-        assertThatThrownBy(() -> service.overrideAchievedPercent(business, kpi.getId(), BigDecimal.TEN))
+        assertThatThrownBy(() -> service.overrideAchievedPercent(business, kpi.getId(), BigDecimal.TEN, "Lý do kiểm thử"))
                 .hasMessageContaining("đã được chốt");
         assertThat(kpi.getAchievedPercent()).isEqualByComparingTo("0");
     }

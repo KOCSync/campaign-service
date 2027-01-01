@@ -40,20 +40,33 @@ public class Task {
     private Instant kpiMeasuredAt;
     private BigDecimal achievedPercent;
     private boolean achievedPercentOverridden;
+    private String achievedPercentReason;
+    /** Trạng thái ngay trước khi bị gắn cờ OVERDUE; null = không quá hạn hoặc dữ liệu cũ (coi như IN_PROGRESS). */
+    private TaskStatus statusBeforeOverdue;
     private final AuditInfo audit;
 
     public static final int MAX_SCORE = 10;
     public static final BigDecimal FULL_WEIGHT = BigDecimal.valueOf(100);
     public static final BigDecimal FULL_ACHIEVEMENT = BigDecimal.valueOf(100);
     private static final BigDecimal HUNDRED = BigDecimal.valueOf(100);
+    public static final int REASON_MIN_LENGTH = 5;
+    public static final int REASON_MAX_LENGTH = 500;
+    /** Lý do hệ thống ghi khi tự tính 0% cho task KPI không có số đo lúc chiến dịch kết thúc. */
+    public static final String UNMEASURED_SETTLE_REASON = "Không có số đo khi chiến dịch kết thúc";
 
     /** Mục tiêu + kết quả KPI lưu trong DB (dùng khi restore). {@link #NONE}: task không có KPI. */
     public record Kpi(Long targetViews, Long targetLikes, Long actualViews, Long actualLikes, Instant measuredAt,
-                      BigDecimal achievedPercent, boolean achievedPercentOverridden) {
-        public static final Kpi NONE = new Kpi(null, null, null, null, null, null, false);
+                      BigDecimal achievedPercent, boolean achievedPercentOverridden, String achievedPercentReason) {
+        public static final Kpi NONE = new Kpi(null, null, null, null, null, null, false, null);
+
+        public Kpi(Long targetViews, Long targetLikes, Long actualViews, Long actualLikes, Instant measuredAt,
+                   BigDecimal achievedPercent, boolean achievedPercentOverridden) {
+            this(targetViews, targetLikes, actualViews, actualLikes, measuredAt, achievedPercent,
+                    achievedPercentOverridden, null);
+        }
 
         public static Kpi targets(Long views, Long likes) {
-            return new Kpi(views, likes, null, null, null, null, false);
+            return new Kpi(views, likes, null, null, null, null, false, null);
         }
     }
 
@@ -79,6 +92,7 @@ public class Task {
         this.kpiMeasuredAt = k.measuredAt();
         this.achievedPercent = k.achievedPercent();
         this.achievedPercentOverridden = k.achievedPercentOverridden();
+        this.achievedPercentReason = k.achievedPercentReason();
         return this;
     }
 
@@ -115,17 +129,42 @@ public class Task {
         return new Task(id, workspaceId, title, description, deadline, status, weightPercent, score, audit).withKpi(kpi);
     }
 
-    /** Business sửa tiêu đề, mô tả, hạn chót — chỉ khi KOC chưa bắt đầu (PENDING). */
-    public void edit(String newTitle, String newDescription, Instant newDeadline) {
+    /** {@code statusBeforeOverdue}: chỉ giữ khi task đang OVERDUE (trạng thái khác thì bỏ qua). */
+    public static Task restore(UUID id, UUID workspaceId, String title, String description, Instant deadline,
+                               TaskStatus status, TaskStatus statusBeforeOverdue, BigDecimal weightPercent,
+                               Integer score, Kpi kpi, AuditInfo audit) {
+        Task t = restore(id, workspaceId, title, description, deadline, status, weightPercent, score, kpi, audit);
+        t.statusBeforeOverdue = status == TaskStatus.OVERDUE ? statusBeforeOverdue : null;
+        return t;
+    }
+
+    /**
+     * Business sửa tiêu đề, mô tả, hạn chót — chỉ khi KOC chưa bắt đầu ({@link #isNotStarted()}).
+     * Task quá hạn khi còn PENDING mà được dời hạn sang tương lai thì trở về PENDING.
+     */
+    public void edit(String newTitle, String newDescription, Instant newDeadline, Instant now) {
         requireNotStarted();
         this.title = requireTitle(newTitle);
         this.description = newDescription;
         this.deadline = Objects.requireNonNull(newDeadline, "deadline");
+        if (status == TaskStatus.OVERDUE && newDeadline.isAfter(Objects.requireNonNull(now, "now"))) {
+            this.status = TaskStatus.PENDING;
+            this.statusBeforeOverdue = null;
+        }
+    }
+
+    /**
+     * KOC chưa bắt đầu: PENDING, hoặc OVERDUE mà trước khi quá hạn vẫn PENDING (KOC chưa từng bắt đầu).
+     * OVERDUE từ IN_PROGRESS hoặc dữ liệu cũ không rõ nguồn gốc → coi như đã bắt đầu.
+     */
+    public boolean isNotStarted() {
+        return status == TaskStatus.PENDING
+                || (status == TaskStatus.OVERDUE && statusBeforeOverdue == TaskStatus.PENDING);
     }
 
     /** Chỉ sửa/xoá được nhiệm vụ KOC chưa bắt đầu. */
     public void requireNotStarted() {
-        if (status != TaskStatus.PENDING) {
+        if (!isNotStarted()) {
             throw new DomainRuleViolationException("Chỉ sửa hoặc xoá được nhiệm vụ KOC chưa bắt đầu");
         }
     }
@@ -139,7 +178,7 @@ public class Task {
      */
     public void changeWeight(BigDecimal newWeight) {
         BigDecimal weight = validWeight(newWeight);
-        if (status != TaskStatus.PENDING && weightPercent != null && weight.compareTo(weightPercent) < 0) {
+        if (!isNotStarted() && weightPercent != null && weight.compareTo(weightPercent) < 0) {
             throw new DomainRuleViolationException(
                     "Nhiệm vụ KOC đã bắt đầu chỉ được tăng tỷ lệ %, không được giảm (hiện " + weightPercent.stripTrailingZeros().toPlainString() + "%)");
         }
@@ -178,6 +217,7 @@ public class Task {
         this.kpiMeasuredAt = null;
         this.achievedPercent = null;
         this.achievedPercentOverridden = false;
+        this.achievedPercentReason = null;
     }
 
     /**
@@ -196,11 +236,16 @@ public class Task {
         this.kpiMeasuredAt = Objects.requireNonNull(measuredAt, "measuredAt");
         if (!achievedPercentOverridden) {
             this.achievedPercent = computeAchievedPercent(kpiTargetViews, kpiTargetLikes, views, likes);
+            this.achievedPercentReason = null; // % theo số đo, không còn là 0% hệ thống tự gán
         }
     }
 
-    /** Business chỉnh tay % đạt (0–100, tối đa 2 chữ số thập phân) cho task KPI đã DONE. */
-    public void overrideAchievedPercent(BigDecimal percent) {
+    /**
+     * Business chỉnh tay % đạt (0–100, tối đa 2 chữ số thập phân) cho task KPI đã DONE.
+     * <p>Thấp hơn % tự tính từ số đo, hoặc chưa có số đo → bắt buộc {@code reason} (trim, 5–500 ký tự).
+     * Bằng hoặc cao hơn số đo thì tuỳ chọn (có nhập vẫn kiểm độ dài). Mỗi lần chỉnh ghi đè lý do cũ.
+     */
+    public void overrideAchievedPercent(BigDecimal percent, String reason) {
         if (!hasKpi()) {
             throw new DomainRuleViolationException("Nhiệm vụ không có mục tiêu KPI — chấm điểm thay vì chỉnh % đạt");
         }
@@ -213,8 +258,29 @@ public class Task {
         if (percent.stripTrailingZeros().scale() > 2) {
             throw new DomainRuleViolationException("% đạt tối đa 2 chữ số thập phân");
         }
-        this.achievedPercent = percent.setScale(2, RoundingMode.UNNECESSARY);
+        BigDecimal value = percent.setScale(2, RoundingMode.UNNECESSARY);
+        String trimmed = reason == null || reason.isBlank() ? null : reason.trim();
+        BigDecimal measured = measuredPercent();
+        if (trimmed == null && (measured == null || value.compareTo(measured) < 0)) {
+            throw new DomainRuleViolationException(measured == null
+                    ? "Chưa có số đo KPI — nhập lý do khi chỉnh % đạt"
+                    : "% đạt thấp hơn số đo (" + measured.stripTrailingZeros().toPlainString() + "%) — nhập lý do");
+        }
+        if (trimmed != null && (trimmed.length() < REASON_MIN_LENGTH || trimmed.length() > REASON_MAX_LENGTH)) {
+            throw new DomainRuleViolationException(
+                    "Lý do phải từ " + REASON_MIN_LENGTH + " đến " + REASON_MAX_LENGTH + " ký tự");
+        }
+        this.achievedPercent = value;
         this.achievedPercentOverridden = true;
+        this.achievedPercentReason = trimmed;
+    }
+
+    /** % tự tính từ số đo đã ghi nhận (không phụ thuộc chỉnh tay); null = chưa có số đo. */
+    public BigDecimal measuredPercent() {
+        if (!hasKpi() || kpiActualViews == null || kpiActualLikes == null) {
+            return null;
+        }
+        return computeAchievedPercent(kpiTargetViews, kpiTargetLikes, kpiActualViews, kpiActualLikes);
     }
 
     /**
@@ -227,6 +293,7 @@ public class Task {
         }
         this.achievedPercent = BigDecimal.ZERO.setScale(2, RoundingMode.UNNECESSARY);
         this.achievedPercentOverridden = false;
+        this.achievedPercentReason = UNMEASURED_SETTLE_REASON;
         return true;
     }
 
@@ -310,7 +377,10 @@ public class Task {
             throw new DomainRuleViolationException("Chỉ được gia hạn nhiệm vụ quá hạn với hạn mới trong tương lai");
         }
         deadline = newDeadline;
+        // Giữ như cũ: gia hạn → IN_PROGRESS (kể cả task quá hạn từ PENDING). Muốn task về PENDING thì sửa task
+        // với hạn mới trong tương lai (edit).
         status = TaskStatus.IN_PROGRESS;
+        statusBeforeOverdue = null;
     }
 
     /** Business xác nhận hoàn thành (bài đăng hợp lệ — BR-4.3). */
@@ -329,6 +399,7 @@ public class Task {
         if (deadline == null || !now.isAfter(deadline) || !CAN_GO_OVERDUE.contains(status)) {
             return false;
         }
+        this.statusBeforeOverdue = status;
         this.status = TaskStatus.OVERDUE;
         return true;
     }
@@ -338,6 +409,7 @@ public class Task {
             throw new DomainRuleViolationException("Task cannot go from " + status.code() + " to " + to.code());
         }
         this.status = to;
+        this.statusBeforeOverdue = null;
     }
 
     private static String requireTitle(String title) {
@@ -405,6 +477,14 @@ public class Task {
 
     public boolean isAchievedPercentOverridden() {
         return achievedPercentOverridden;
+    }
+
+    public String getAchievedPercentReason() {
+        return achievedPercentReason;
+    }
+
+    public TaskStatus getStatusBeforeOverdue() {
+        return statusBeforeOverdue;
     }
 
     /** Task DONE nhưng chưa có kết quả để tính tiền: KPI → chưa có % đạt; không KPI → chưa chấm điểm. */
