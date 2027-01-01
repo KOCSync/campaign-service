@@ -74,14 +74,14 @@ abstract class ApiRequestTestBase {
     @BeforeEach
     void stubJwt() {
         when(jwtDecoder.decode(anyString())).thenAnswer(inv -> {
-            String token = inv.getArgument(0);
-            return switch (token) {
-                case BUSINESS -> jwt(token, Map.of("role", "business",
+            String bearer = inv.getArgument(0);
+            return switch (bearer) {
+                case BUSINESS -> jwt(bearer, Map.of("role", "business",
                         "business_profile_id", BUSINESS_PROFILE_ID.toString()));
-                case KOC -> jwt(token, Map.of("role", "koc", "koc_profile_id", KOC_PROFILE_ID.toString()));
-                case ADMIN -> jwt(token, Map.of("role", "admin"));
-                case MODERATOR -> jwt(token, Map.of("role", "moderator"));
-                case NO_ROLE -> jwt(token, Map.of("scope", "none"));
+                case KOC -> jwt(bearer, Map.of("role", "koc", "koc_profile_id", KOC_PROFILE_ID.toString()));
+                case ADMIN -> jwt(bearer, Map.of("role", "admin"));
+                case MODERATOR -> jwt(bearer, Map.of("role", "moderator"));
+                case NO_ROLE -> jwt(bearer, Map.of("scope", "none"));
                 default -> throw new BadJwtException("invalid token");
             };
         });
