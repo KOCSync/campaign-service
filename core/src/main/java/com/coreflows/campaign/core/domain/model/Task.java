@@ -3,6 +3,7 @@ package com.coreflows.campaign.core.domain.model;
 import com.coreflows.campaign.core.domain.exception.DomainRuleViolationException;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Instant;
 import java.util.EnumSet;
 import java.util.Objects;
@@ -16,6 +17,9 @@ import java.util.UUID;
  * Đã submitted thì không bị overdue: KOC đã nộp đúng hạn, đang chờ Business duyệt (thứ tự SM2: DONE > SUBMITTED > OVERDUE).
  * <p>Mô hình chi trả theo task ({@link PaymentModel#TASK_WEIGHTED}): {@code weightPercent} là tỷ lệ % thù lao
  * của task, {@code score} là điểm 0–10 Business chấm sau khi task DONE.
+ * <p>Task có mục tiêu KPI ({@link #hasKpi()}: lượt xem và/hoặc lượt like) thay điểm bằng {@code achievedPercent}
+ * 0–100: content-service báo số liệu thực tế tại mốc đăng + 7 ngày ({@link #recordKpiResult}), Business chỉnh tay
+ * được ({@link #overrideAchievedPercent}) trước khi chốt điểm.
  */
 public class Task {
 
@@ -29,10 +33,29 @@ public class Task {
     private TaskStatus status;
     private BigDecimal weightPercent;
     private Integer score;
+    private Long kpiTargetViews;
+    private Long kpiTargetLikes;
+    private Long kpiActualViews;
+    private Long kpiActualLikes;
+    private Instant kpiMeasuredAt;
+    private BigDecimal achievedPercent;
+    private boolean achievedPercentOverridden;
     private final AuditInfo audit;
 
     public static final int MAX_SCORE = 10;
     public static final BigDecimal FULL_WEIGHT = BigDecimal.valueOf(100);
+    public static final BigDecimal FULL_ACHIEVEMENT = BigDecimal.valueOf(100);
+    private static final BigDecimal HUNDRED = BigDecimal.valueOf(100);
+
+    /** Mục tiêu + kết quả KPI lưu trong DB (dùng khi restore). {@link #NONE}: task không có KPI. */
+    public record Kpi(Long targetViews, Long targetLikes, Long actualViews, Long actualLikes, Instant measuredAt,
+                      BigDecimal achievedPercent, boolean achievedPercentOverridden) {
+        public static final Kpi NONE = new Kpi(null, null, null, null, null, null, false);
+
+        public static Kpi targets(Long views, Long likes) {
+            return new Kpi(views, likes, null, null, null, null, false);
+        }
+    }
 
     private Task(UUID id, UUID workspaceId, String title, String description, Instant deadline, TaskStatus status,
                  BigDecimal weightPercent, Integer score, AuditInfo audit) {
@@ -47,6 +70,18 @@ public class Task {
         this.audit = audit;
     }
 
+    private Task withKpi(Kpi kpi) {
+        Kpi k = kpi == null ? Kpi.NONE : kpi;
+        this.kpiTargetViews = k.targetViews();
+        this.kpiTargetLikes = k.targetLikes();
+        this.kpiActualViews = k.actualViews();
+        this.kpiActualLikes = k.actualLikes();
+        this.kpiMeasuredAt = k.measuredAt();
+        this.achievedPercent = k.achievedPercent();
+        this.achievedPercentOverridden = k.achievedPercentOverridden();
+        return this;
+    }
+
     public static Task create(UUID workspaceId, String title, String description, Instant deadline) {
         return create(workspaceId, title, description, deadline, null);
     }
@@ -58,6 +93,13 @@ public class Task {
                 weightPercent == null ? null : validWeight(weightPercent), null, null);
     }
 
+    /** Kèm mục tiêu KPI (mỗi chỉ số null = không đặt, hoặc &gt; 0). Cả hai null = chấm điểm tay như cũ. */
+    public static Task create(UUID workspaceId, String title, String description, Instant deadline,
+                              BigDecimal weightPercent, Long kpiTargetViews, Long kpiTargetLikes) {
+        return create(workspaceId, title, description, deadline, weightPercent)
+                .withKpi(Kpi.targets(validTarget(kpiTargetViews, "lượt xem"), validTarget(kpiTargetLikes, "lượt like")));
+    }
+
     public static Task restore(UUID id, UUID workspaceId, String title, String description, Instant deadline,
                                TaskStatus status, AuditInfo audit) {
         return restore(id, workspaceId, title, description, deadline, status, null, null, audit);
@@ -66,6 +108,11 @@ public class Task {
     public static Task restore(UUID id, UUID workspaceId, String title, String description, Instant deadline,
                                TaskStatus status, BigDecimal weightPercent, Integer score, AuditInfo audit) {
         return new Task(id, workspaceId, title, description, deadline, status, weightPercent, score, audit);
+    }
+
+    public static Task restore(UUID id, UUID workspaceId, String title, String description, Instant deadline,
+                               TaskStatus status, BigDecimal weightPercent, Integer score, Kpi kpi, AuditInfo audit) {
+        return new Task(id, workspaceId, title, description, deadline, status, weightPercent, score, audit).withKpi(kpi);
     }
 
     /** Business sửa tiêu đề, mô tả, hạn chót — chỉ khi KOC chưa bắt đầu (PENDING). */
@@ -101,6 +148,9 @@ public class Task {
 
     /** Business chấm điểm (số nguyên 0–10) cho task đã DONE; chấm lại được tới khi chốt điểm. */
     public void score(int newScore) {
+        if (hasKpi()) {
+            throw new DomainRuleViolationException("Nhiệm vụ theo KPI: chỉnh % đạt thay vì chấm điểm");
+        }
         if (status != TaskStatus.DONE) {
             throw new DomainRuleViolationException("Chỉ chấm điểm được task đã hoàn thành");
         }
@@ -108,6 +158,96 @@ public class Task {
             throw new DomainRuleViolationException("Điểm phải là số nguyên từ 0 đến " + MAX_SCORE);
         }
         this.score = newScore;
+    }
+
+    /** Có mục tiêu KPI (lượt xem và/hoặc lượt like) → trả theo % đạt thay vì điểm. */
+    public boolean hasKpi() {
+        return kpiTargetViews != null || kpiTargetLikes != null;
+    }
+
+    /** Đổi mục tiêu KPI — cùng luật sửa task: chỉ khi KOC chưa bắt đầu (PENDING). */
+    public void changeKpiTargets(Long views, Long likes) {
+        requireNotStarted();
+        Long v = validTarget(views, "lượt xem");
+        Long l = validTarget(likes, "lượt like");
+        this.kpiTargetViews = v;
+        this.kpiTargetLikes = l;
+        // Task chưa bắt đầu thì chưa có bài đăng nên chưa có số đo; xoá cho chắc để % đạt luôn khớp mục tiêu hiện tại.
+        this.kpiActualViews = null;
+        this.kpiActualLikes = null;
+        this.kpiMeasuredAt = null;
+        this.achievedPercent = null;
+        this.achievedPercentOverridden = false;
+    }
+
+    /**
+     * Số liệu thực tế tại mốc đăng + 7 ngày (content-service báo). Gọi lại thì ghi đè số liệu (idempotent).
+     * % đạt chỉ tự cập nhật khi Business chưa chỉnh tay.
+     */
+    public void recordKpiResult(long views, long likes, Instant measuredAt) {
+        if (!hasKpi()) {
+            throw new DomainRuleViolationException("Nhiệm vụ không có mục tiêu KPI");
+        }
+        if (views < 0 || likes < 0) {
+            throw new DomainRuleViolationException("Lượt xem / lượt like không được âm");
+        }
+        this.kpiActualViews = views;
+        this.kpiActualLikes = likes;
+        this.kpiMeasuredAt = Objects.requireNonNull(measuredAt, "measuredAt");
+        if (!achievedPercentOverridden) {
+            this.achievedPercent = computeAchievedPercent(kpiTargetViews, kpiTargetLikes, views, likes);
+        }
+    }
+
+    /** Business chỉnh tay % đạt (0–100, tối đa 2 chữ số thập phân) cho task KPI đã DONE. */
+    public void overrideAchievedPercent(BigDecimal percent) {
+        if (!hasKpi()) {
+            throw new DomainRuleViolationException("Nhiệm vụ không có mục tiêu KPI — chấm điểm thay vì chỉnh % đạt");
+        }
+        if (status != TaskStatus.DONE) {
+            throw new DomainRuleViolationException("Chỉ chỉnh % đạt được task đã hoàn thành");
+        }
+        if (percent == null || percent.signum() < 0 || percent.compareTo(FULL_ACHIEVEMENT) > 0) {
+            throw new DomainRuleViolationException("% đạt phải từ 0 đến 100");
+        }
+        if (percent.stripTrailingZeros().scale() > 2) {
+            throw new DomainRuleViolationException("% đạt tối đa 2 chữ số thập phân");
+        }
+        this.achievedPercent = percent.setScale(2, RoundingMode.UNNECESSARY);
+        this.achievedPercentOverridden = true;
+    }
+
+    /**
+     * Trung bình cộng trên các chỉ số CÓ mục tiêu của min(100, thực tế × 100 / mục tiêu), làm tròn xuống 2 chữ số.
+     * Tính chính xác bằng phân số rồi mới chia một lần, để không lệch do làm tròn từng chỉ số.
+     */
+    public static BigDecimal computeAchievedPercent(Long targetViews, Long targetLikes, long actualViews, long actualLikes) {
+        BigDecimal numerator = BigDecimal.ZERO;
+        BigDecimal denominator = BigDecimal.ONE;
+        int metrics = 0;
+        long[][] pairs = {
+                {targetViews == null ? 0 : targetViews, actualViews},
+                {targetLikes == null ? 0 : targetLikes, actualLikes}};
+        for (long[] p : pairs) {
+            if (p[0] <= 0) continue;
+            BigDecimal target = BigDecimal.valueOf(p[0]);
+            BigDecimal capped = BigDecimal.valueOf(Math.min(p[1], p[0])).multiply(HUNDRED);
+            // a/b + c/d = (a·d + c·b) / (b·d)
+            numerator = numerator.multiply(target).add(capped.multiply(denominator));
+            denominator = denominator.multiply(target);
+            metrics++;
+        }
+        if (metrics == 0) {
+            throw new DomainRuleViolationException("Nhiệm vụ không có mục tiêu KPI");
+        }
+        return numerator.divide(denominator.multiply(BigDecimal.valueOf(metrics)), 2, RoundingMode.DOWN);
+    }
+
+    private static Long validTarget(Long target, String label) {
+        if (target != null && target <= 0) {
+            throw new DomainRuleViolationException("Mục tiêu " + label + " phải lớn hơn 0 (để trống nếu không đặt)");
+        }
+        return target;
     }
 
     public static BigDecimal validWeight(BigDecimal weight) {
@@ -224,6 +364,39 @@ public class Task {
 
     public Integer getScore() {
         return score;
+    }
+
+    public Long getKpiTargetViews() {
+        return kpiTargetViews;
+    }
+
+    public Long getKpiTargetLikes() {
+        return kpiTargetLikes;
+    }
+
+    public Long getKpiActualViews() {
+        return kpiActualViews;
+    }
+
+    public Long getKpiActualLikes() {
+        return kpiActualLikes;
+    }
+
+    public Instant getKpiMeasuredAt() {
+        return kpiMeasuredAt;
+    }
+
+    public BigDecimal getAchievedPercent() {
+        return achievedPercent;
+    }
+
+    public boolean isAchievedPercentOverridden() {
+        return achievedPercentOverridden;
+    }
+
+    /** Task DONE nhưng chưa có kết quả để tính tiền: KPI → chưa có % đạt; không KPI → chưa chấm điểm. */
+    public boolean isUnrated() {
+        return status == TaskStatus.DONE && (hasKpi() ? achievedPercent == null : score == null);
     }
 
     public AuditInfo getAudit() {

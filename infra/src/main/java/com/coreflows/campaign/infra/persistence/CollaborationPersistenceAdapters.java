@@ -286,6 +286,13 @@ final class CollaborationPersistenceAdapters {
             e.setStatus(task.getStatus().code());
             e.setWeightPercent(task.getWeightPercent());
             e.setScore(task.getScore());
+            e.setKpiTargetViews(task.getKpiTargetViews());
+            e.setKpiTargetLikes(task.getKpiTargetLikes());
+            e.setKpiActualViews(task.getKpiActualViews());
+            e.setKpiActualLikes(task.getKpiActualLikes());
+            e.setKpiMeasuredAt(task.getKpiMeasuredAt());
+            e.setAchievedPercent(task.getAchievedPercent());
+            e.setAchievedPercentOverridden(task.isAchievedPercentOverridden());
             return toDomain(repository.saveAndFlush(e));
         }
 
@@ -298,7 +305,11 @@ final class CollaborationPersistenceAdapters {
 
         private static Task toDomain(TaskJpaEntity e) {
             return Task.restore(e.getId(), e.getWorkspaceId(), e.getTitle(), e.getDescription(), e.getDeadline(),
-                    TaskStatus.fromCode(e.getStatus()), e.getWeightPercent(), e.getScore(), e.toAuditInfo());
+                    TaskStatus.fromCode(e.getStatus()), e.getWeightPercent(), e.getScore(),
+                    new Task.Kpi(e.getKpiTargetViews(), e.getKpiTargetLikes(), e.getKpiActualViews(),
+                            e.getKpiActualLikes(), e.getKpiMeasuredAt(), e.getAchievedPercent(),
+                            Boolean.TRUE.equals(e.getAchievedPercentOverridden())),
+                    e.toAuditInfo());
         }
     }
 

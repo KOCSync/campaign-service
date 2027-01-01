@@ -140,6 +140,27 @@ public final class CollaborationEntities {
 
         private Integer score;
 
+        @Column(name = "kpi_target_views")
+        private Long kpiTargetViews;
+
+        @Column(name = "kpi_target_likes")
+        private Long kpiTargetLikes;
+
+        @Column(name = "kpi_actual_views")
+        private Long kpiActualViews;
+
+        @Column(name = "kpi_actual_likes")
+        private Long kpiActualLikes;
+
+        @Column(name = "kpi_measured_at")
+        private Instant kpiMeasuredAt;
+
+        @Column(name = "achieved_percent", precision = 5, scale = 2)
+        private BigDecimal achievedPercent;
+
+        @Column(name = "achieved_percent_overridden")
+        private Boolean achievedPercentOverridden;
+
         public TaskJpaEntity(UUID id, UUID workspaceId) {
             this.id = id;
             this.workspaceId = workspaceId;

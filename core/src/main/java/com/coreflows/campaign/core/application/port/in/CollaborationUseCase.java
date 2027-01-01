@@ -29,14 +29,29 @@ public interface CollaborationUseCase {
     WorkspaceView reviseTerms(Actor actor, UUID workspaceId, String termsVersion);
 
     /** {@code weightPercent}: bắt buộc với mọi mô hình chi trả; tổng các task của KOC ≤ 100%. */
+    default Task createTask(Actor actor, UUID workspaceId, String title, String description, Instant deadline,
+                            BigDecimal weightPercent) {
+        return createTask(actor, workspaceId, title, description, deadline, weightPercent, null, null);
+    }
+
+    /**
+     * Kèm mục tiêu KPI tuỳ chọn (lượt xem / lượt like, mỗi cái null hoặc &gt; 0) — chỉ campaign task_weighted.
+     * Task có KPI trả theo % đạt thay vì điểm.
+     */
     Task createTask(Actor actor, UUID workspaceId, String title, String description, Instant deadline,
-                    BigDecimal weightPercent);
+                    BigDecimal weightPercent, Long kpiTargetViews, Long kpiTargetLikes);
 
     /**
      * Business sửa nhiệm vụ KOC chưa bắt đầu (PENDING), kèm tỷ lệ %; trước khi chốt. Tổng các task ≤ 100%.
      */
+    default Task updateTask(Actor actor, UUID taskId, String title, String description, Instant deadline,
+                            BigDecimal weightPercent) {
+        return updateTask(actor, taskId, title, description, deadline, weightPercent, null, null);
+    }
+
+    /** Như trên, thay luôn mục tiêu KPI (null = bỏ mục tiêu đó). Chỉ task PENDING. */
     Task updateTask(Actor actor, UUID taskId, String title, String description, Instant deadline,
-                    BigDecimal weightPercent);
+                    BigDecimal weightPercent, Long kpiTargetViews, Long kpiTargetLikes);
 
     /** Business xoá nhiệm vụ KOC chưa bắt đầu (PENDING), trước khi chốt. */
     void deleteTask(Actor actor, UUID taskId);
@@ -46,6 +61,15 @@ public interface CollaborationUseCase {
 
     /** Business chấm điểm số nguyên 0–10 cho task DONE (mô hình task_weighted, trước khi chốt điểm). */
     Task scoreTask(Actor actor, UUID taskId, int score);
+
+    /** Business chủ campaign chỉnh tay % đạt KPI (0–100) cho task KPI đã DONE, trước khi chốt điểm. */
+    Task overrideAchievedPercent(Actor actor, UUID taskId, BigDecimal achievedPercent);
+
+    /**
+     * Nội bộ (content-service): số liệu KPI thực tế tại mốc đăng + 7 ngày. Trả {@code false} nếu task không có KPI
+     * (hoặc campaign không theo tỷ lệ task) — bỏ qua. Đã chốt điểm / workspace huỷ → ConflictException.
+     */
+    boolean recordKpiResult(UUID taskId, long views, long likes, Instant measuredAt);
 
     /**
      * Chốt workspace trước khi chi: tổng tỷ lệ = 100%; mô hình task_weighted thêm điều kiện mọi task DONE + có điểm
