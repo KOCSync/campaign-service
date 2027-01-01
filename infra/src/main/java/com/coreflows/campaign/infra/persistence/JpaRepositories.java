@@ -128,6 +128,10 @@ final class JpaRepositories {
         List<TaskJpaEntity> findByWorkspaceIdOrderByCreatedAt(UUID workspaceId);
 
         @Lock(LockModeType.PESSIMISTIC_WRITE)
+        @Query("select t from TaskJpaEntity t where t.workspaceId = :workspaceId order by t.id")
+        List<TaskJpaEntity> findByWorkspaceIdForUpdate(@Param("workspaceId") UUID workspaceId);
+
+        @Lock(LockModeType.PESSIMISTIC_WRITE)
         List<TaskJpaEntity> findByStatusInAndDeadlineBefore(Collection<String> statuses, Instant now);
 
         @Query("""

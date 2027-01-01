@@ -37,14 +37,16 @@ class LifecycleEdgeCaseTest {
     }
 
     @Test
-    void closeCancelledGoesCancelledAndBlocksScoresAndFinalize() {
+    void closeCancelledBlocksEditsButStillAllowsScoringAndFinalize() {
         Workspace ws = Workspace.openFor(UUID.randomUUID());
         ws.close(true);
         assertThat(ws.getStatus()).isEqualTo(WorkspaceStatus.CANCELLED);
         assertThatThrownBy(ws::requireActive).isInstanceOf(DomainRuleViolationException.class);
         assertThatThrownBy(ws::requireScoresOpen).hasMessageContaining("đã huỷ");
-        assertThatThrownBy(() -> ws.finalizeScores(NOW)).hasMessageContaining("đã huỷ");
-        assertThat(ws.isScoresFinalized()).isFalse();
+        assertThatNoException().isThrownBy(ws::requireScoringOpen);
+        ws.finalizeScores(NOW);
+        assertThat(ws.isScoresFinalized()).isTrue();
+        assertThatThrownBy(ws::requireScoringOpen).hasMessageContaining("đã được chốt");
     }
 
     @Test
@@ -67,9 +69,10 @@ class LifecycleEdgeCaseTest {
         ws.finalizeScores(NOW.plusSeconds(60));
         assertThat(ws.getScoresFinalizedAt()).isEqualTo(NOW);
         assertThatThrownBy(ws::requireScoresOpen).hasMessageContaining("đã được chốt");
-        // Chốt rồi mà campaign huỷ sau đó: workspace huỷ → không chốt lại được nữa.
+        // Chốt rồi mà campaign huỷ sau đó: chốt lại không lỗi, giữ thời điểm chốt đầu.
         ws.close(true);
-        assertThatThrownBy(() -> ws.finalizeScores(NOW)).hasMessageContaining("đã huỷ");
+        ws.finalizeScores(NOW.plusSeconds(120));
+        assertThat(ws.getScoresFinalizedAt()).isEqualTo(NOW);
     }
 
     @ParameterizedTest

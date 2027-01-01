@@ -257,6 +257,11 @@ final class CollaborationPersistenceAdapters {
         }
 
         @Override
+        public List<Task> findByWorkspaceIdForUpdate(UUID workspaceId) {
+            return repository.findByWorkspaceIdForUpdate(workspaceId).stream().map(TaskAdapter::toDomain).toList();
+        }
+
+        @Override
         public List<Task> findOverdueCandidates(Instant now) {
             return repository.findByStatusInAndDeadlineBefore(NOT_SUBMITTED, now).stream().map(TaskAdapter::toDomain)
                     .toList();

@@ -197,7 +197,7 @@ public class CollaborationService implements CollaborationUseCase {
             Context ctx = loadForUpdate(task.getWorkspaceId());
             Access.requireOwner(actor, ctx.campaign());
             requireTaskWeighted(ctx.campaign());
-            ctx.workspace().requireScoresOpen();
+            ctx.workspace().requireScoringOpen(); // workspace huỷ vẫn chấm được task DONE để chốt
             task.score(score);
             return tasks.save(task);
         });
@@ -210,7 +210,7 @@ public class CollaborationService implements CollaborationUseCase {
             Context ctx = loadForUpdate(task.getWorkspaceId());
             Access.requireOwner(actor, ctx.campaign());
             requireTaskWeighted(ctx.campaign());
-            ctx.workspace().requireScoresOpen();
+            ctx.workspace().requireScoringOpen(); // workspace huỷ vẫn chỉnh % KPI được để chốt
             task.overrideAchievedPercent(achievedPercent);
             return tasks.save(task);
         });
@@ -225,6 +225,7 @@ public class CollaborationService implements CollaborationUseCase {
             if (!isTaskWeighted(ctx.campaign()) || !task.hasKpi()) {
                 return false;
             }
+            // Workspace huỷ: không nhận số đo tự động nữa (Business vẫn chỉnh tay % được; chốt thì task thiếu số đo tính 0%).
             if (ctx.workspace().isScoresFinalized() || ctx.workspace().getStatus() == WorkspaceStatus.CANCELLED) {
                 throw new ConflictException("Điểm và tỷ lệ task đã được chốt, không ghi số liệu KPI nữa");
             }
@@ -244,11 +245,15 @@ public class CollaborationService implements CollaborationUseCase {
     @Override
     public WorkspaceView finalizeScores(Actor actor, UUID workspaceId) {
         return tx.inTransaction(() -> {
+            // Khoá task TRƯỚC workspace (cùng thứ tự scoreTask / overrideAchievedPercent / recordKpiResult): chốt có
+            // thể ghi task (KPI thiếu số đo → 0%), khoá ngược thứ tự sẽ deadlock với job ghi số đo KPI.
+            tasks.findByWorkspaceIdForUpdate(workspaceId);
             Context ctx = loadForUpdate(workspaceId);
             Access.requireOwner(actor, ctx.campaign());
             if (ctx.workspace().isScoresFinalized()) {
                 return ctx.view();
             }
+            // Đọc lại sau khi giữ khoá workspace: task tạo chen giữa hai lần khoá (createTask khoá workspace) vẫn được tính.
             List<Task> list = tasks.findByWorkspaceId(workspaceId);
             if (list.isEmpty()) {
                 throw new DomainRuleViolationException("KOC chưa có nhiệm vụ nào");
@@ -262,8 +267,10 @@ public class CollaborationService implements CollaborationUseCase {
                     throw new DomainRuleViolationException("Còn " + notDone + " nhiệm vụ chưa hoàn thành");
                 }
                 // "Chưa chấm": task KPI chưa có % đạt (chờ số liệu đăng + 7 ngày hoặc Business chỉnh tay), task thường chưa có điểm.
+                // Chiến dịch đã kết thúc / huỷ: task KPI không bao giờ có số đo thì tính 0% (đặt ngay dưới, khi chốt).
+                boolean finished = ctx.campaign().isFinished();
                 long unscored = list.stream().filter(t -> t.isUnrated() && !t.hasKpi()).count();
-                long unmeasured = list.stream().filter(t -> t.isUnrated() && t.hasKpi()).count();
+                long unmeasured = finished ? 0 : list.stream().filter(t -> t.isUnrated() && t.hasKpi()).count();
                 if (unscored > 0 || unmeasured > 0) {
                     List<String> parts = new ArrayList<>();
                     if (unscored > 0) parts.add(unscored + " nhiệm vụ chưa chấm điểm");
@@ -279,6 +286,13 @@ public class CollaborationService implements CollaborationUseCase {
                     || total.compareTo(Task.FULL_WEIGHT) != 0)) {
                 throw new DomainRuleViolationException("Tổng tỷ lệ các nhiệm vụ phải đúng 100% (hiện tại "
                         + total.stripTrailingZeros().toPlainString() + "%)");
+            }
+            if (isTaskWeighted(ctx.campaign()) && ctx.campaign().isFinished()) {
+                for (Task t : list) {
+                    if (t.settleUnmeasuredKpi()) {
+                        tasks.save(t);
+                    }
+                }
             }
             ctx.workspace().finalizeScores(clock.instant());
             return new WorkspaceView(workspaces.save(ctx.workspace()), ctx.invitation());
@@ -323,7 +337,9 @@ public class CollaborationService implements CollaborationUseCase {
     public Task changeTaskStatus(Actor actor, UUID taskId, TaskAction action) {
         return tx.inTransaction(() -> {
             Task task = tasks.findByIdForUpdate(taskId).orElseThrow(() -> new NotFoundException("Task", taskId));
-            Context ctx = load(task.getWorkspaceId());
+            // Khoá workspace (task rồi workspace như scoreTask): kết thúc campaign cũng khoá workspace trước khi đếm task
+            // SUBMITTED, nên KOC nộp bài đồng thời không lọt qua kiểm tra "còn task chờ duyệt".
+            Context ctx = loadForUpdate(task.getWorkspaceId());
             ctx.workspace().requireActive();
             switch (action) {
                 case START, SUBMIT -> {

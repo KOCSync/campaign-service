@@ -94,6 +94,9 @@ public final class Repositories {
 
         List<Task> findByWorkspaceId(UUID workspaceId);
 
+        /** Khoá mọi task của workspace (thứ tự cố định) — khoá task trước workspace như scoreTask / recordKpiResult. */
+        default List<Task> findByWorkspaceIdForUpdate(UUID workspaceId) { return findByWorkspaceId(workspaceId); }
+
         List<Task> findOverdueCandidates(Instant now);
 
         PageResult<Task> findByKocId(UUID kocId, PageQuery page);

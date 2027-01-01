@@ -218,6 +218,19 @@ public class Task {
     }
 
     /**
+     * Task KPI đã DONE mà không bao giờ có số đo (chiến dịch đã kết thúc): tính 0% đạt để chốt được.
+     * Không phải chỉnh tay. Trả true khi có đổi.
+     */
+    public boolean settleUnmeasuredKpi() {
+        if (status != TaskStatus.DONE || !hasKpi() || achievedPercent != null) {
+            return false;
+        }
+        this.achievedPercent = BigDecimal.ZERO.setScale(2, RoundingMode.UNNECESSARY);
+        this.achievedPercentOverridden = false;
+        return true;
+    }
+
+    /**
      * Trung bình cộng trên các chỉ số CÓ mục tiêu của min(100, thực tế × 100 / mục tiêu), làm tròn xuống 2 chữ số.
      * Tính chính xác bằng phân số rồi mới chia một lần, để không lệch do làm tròn từng chỉ số.
      */
