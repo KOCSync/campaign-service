@@ -443,12 +443,12 @@ class CampaignEndRulesTest {
     }
 
     @Test
-    void completedWithoutUpdatedAtFallsBackToEndDate() {
+    void completedWithoutKnownEndTimeWaitsConservatively() {
         Task kpi = task(ws, "100", 1000L);
         done(kpi);
-        endAt(CampaignStatus.COMPLETED, null); // endDate 2027-02-01 → hết ngày (giờ VN) + 10 ngày
+        endAt(CampaignStatus.COMPLETED, null);
         assertThatThrownBy(() -> collab().finalizeScores(business, ws.getId()))
-                .hasMessage("Còn 1 nhiệm vụ chưa có % KPI — Chờ số đo KPI tới 00:00 12/02/2027 (hoặc chỉnh tay % đạt)");
+                .hasMessage("Còn 1 nhiệm vụ chưa có % KPI — Chờ số đo KPI");
         assertThat(kpi.getAchievedPercent()).isNull();
     }
 

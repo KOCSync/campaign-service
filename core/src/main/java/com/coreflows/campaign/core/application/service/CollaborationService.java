@@ -268,8 +268,8 @@ public class CollaborationService implements CollaborationUseCase {
     /**
      * Mốc được tự tính 0% cho task KPI chưa có số đo. Campaign CANCELLED: workspace huỷ không nhận số đo nữa → ngay
      * (trả {@link Instant#MIN}). COMPLETED: thời điểm kết thúc (updatedAt — campaign không sửa được sau khi kết thúc)
-     * + grace; thiếu updatedAt (dữ liệu rất cũ) thì lấy hết ngày endDate (giờ VN) + grace. Chưa kết thúc hoặc không
-     * rõ mốc nào → null (chưa được tự tính; Business vẫn chỉnh tay được).
+     * + grace. Chưa kết thúc, hoặc thiếu updatedAt (dữ liệu rất cũ — không biết thời điểm kết thúc thật nên không đoán
+     * theo endDate) → null: chưa được tự tính 0%, Business vẫn chỉnh tay % đạt (kèm lý do) để chốt.
      */
     private Instant kpiSettleAt(Campaign campaign) {
         if (campaign.getStatus() == CampaignStatus.CANCELLED) {
@@ -278,12 +278,10 @@ public class CollaborationService implements CollaborationUseCase {
         if (campaign.getStatus() != CampaignStatus.COMPLETED) {
             return null;
         }
-        if (campaign.getAudit() != null && campaign.getAudit().updatedAt() != null) {
-            return campaign.getAudit().updatedAt().plus(kpiSettleGrace);
+        if (campaign.getAudit() == null || campaign.getAudit().updatedAt() == null) {
+            return null;
         }
-        var endDate = campaign.getDetails() == null ? null : campaign.getDetails().endDate();
-        return endDate == null ? null
-                : endDate.plusDays(1).atStartOfDay(VN_DATE_TIME.getZone()).toInstant().plus(kpiSettleGrace);
+        return campaign.getAudit().updatedAt().plus(kpiSettleGrace);
     }
 
     @Override
