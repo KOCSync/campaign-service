@@ -20,6 +20,7 @@ import com.coreflows.campaign.core.domain.exception.DomainRuleViolationException
 import com.coreflows.campaign.core.domain.exception.NotFoundException;
 import com.coreflows.campaign.core.domain.exception.OperationNotPermittedException;
 import com.coreflows.campaign.core.domain.model.Campaign;
+import com.coreflows.campaign.core.domain.model.CampaignStatus;
 import com.coreflows.campaign.core.domain.model.Invitation;
 import com.coreflows.campaign.core.domain.model.Message;
 import com.coreflows.campaign.core.domain.model.PaymentModel;
@@ -39,6 +40,9 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.logging.Logger;
+import java.time.Duration;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.stream.Collectors;
 import java.util.function.Function;
 
@@ -57,6 +61,12 @@ public class CollaborationService implements CollaborationUseCase {
     private final Clock clock;
     private ApprovedDraftLookupPort approvedDrafts;
     private TaskRevisionRepositoryPort revisions;
+    /** Sau khi campaign COMPLETED bao lâu mới tự tính 0% cho task KPI chưa có số đo (chờ số đo đăng + 7 ngày về). */
+    private Duration kpiSettleGrace = DEFAULT_KPI_SETTLE_GRACE;
+
+    public static final Duration DEFAULT_KPI_SETTLE_GRACE = Duration.ofDays(10);
+    private static final DateTimeFormatter VN_DATE_TIME =
+            DateTimeFormatter.ofPattern("HH:mm dd/MM/yyyy").withZone(ZoneId.of("Asia/Ho_Chi_Minh"));
 
     public CollaborationService(CampaignRepositoryPort campaigns, InvitationRepositoryPort invitations,
                                 WorkspaceRepositoryPort workspaces, TaskRepositoryPort tasks,
@@ -155,7 +165,7 @@ public class CollaborationService implements CollaborationUseCase {
             requireKpiAllowed(ctx.campaign(), kpiTargetViews, kpiTargetLikes);
             BigDecimal weight = Task.validWeight(weightPercent);
             requireWeightTotal(task.getWorkspaceId(), taskId, weight);
-            task.edit(title, description, deadline);
+            task.edit(title, description, deadline, clock.instant());
             task.changeWeight(weight);
             task.changeKpiTargets(kpiTargetViews, kpiTargetLikes);
             return tasks.save(task);
@@ -183,6 +193,11 @@ public class CollaborationService implements CollaborationUseCase {
             Context ctx = loadForUpdate(task.getWorkspaceId());
             Access.requireOwner(actor, ctx.campaign());
             ctx.workspace().requireScoresOpen();
+            // Campaign kết thúc thì khoá tỷ lệ (complete() đã bắt mọi workspace đủ 100%): tránh dồn % sang task chưa
+            // xong (tính 0%) để trả KOC ít hơn.
+            if (ctx.campaign().isFinished()) {
+                throw new DomainRuleViolationException("Chiến dịch đã kết thúc — không đổi tỷ lệ nhiệm vụ được nữa");
+            }
             BigDecimal weight = Task.validWeight(weightPercent);
             requireWeightTotal(task.getWorkspaceId(), taskId, weight);
             task.changeWeight(weight);
@@ -204,14 +219,14 @@ public class CollaborationService implements CollaborationUseCase {
     }
 
     @Override
-    public Task overrideAchievedPercent(Actor actor, UUID taskId, BigDecimal achievedPercent) {
+    public Task overrideAchievedPercent(Actor actor, UUID taskId, BigDecimal achievedPercent, String reason) {
         return tx.inTransaction(() -> {
             Task task = tasks.findByIdForUpdate(taskId).orElseThrow(() -> new NotFoundException("Task", taskId));
             Context ctx = loadForUpdate(task.getWorkspaceId());
             Access.requireOwner(actor, ctx.campaign());
             requireTaskWeighted(ctx.campaign());
             ctx.workspace().requireScoringOpen(); // workspace huỷ vẫn chỉnh % KPI được để chốt
-            task.overrideAchievedPercent(achievedPercent);
+            task.overrideAchievedPercent(achievedPercent, reason);
             return tasks.save(task);
         });
     }
@@ -242,6 +257,33 @@ public class CollaborationService implements CollaborationUseCase {
         }
     }
 
+    /** Cấu hình {@code campaign.kpi.settle-grace}; không âm. */
+    public void setKpiSettleGrace(Duration grace) {
+        if (grace == null || grace.isNegative()) {
+            throw new IllegalArgumentException("campaign.kpi.settle-grace phải >= 0");
+        }
+        this.kpiSettleGrace = grace;
+    }
+
+    /**
+     * Mốc được tự tính 0% cho task KPI chưa có số đo. Campaign CANCELLED: workspace huỷ không nhận số đo nữa → ngay
+     * (trả {@link Instant#MIN}). COMPLETED: thời điểm kết thúc (updatedAt — campaign không sửa được sau khi kết thúc)
+     * + grace. Chưa kết thúc, hoặc thiếu updatedAt (dữ liệu rất cũ — không biết thời điểm kết thúc thật nên không đoán
+     * theo endDate) → null: chưa được tự tính 0%, Business vẫn chỉnh tay % đạt (kèm lý do) để chốt.
+     */
+    private Instant kpiSettleAt(Campaign campaign) {
+        if (campaign.getStatus() == CampaignStatus.CANCELLED) {
+            return Instant.MIN;
+        }
+        if (campaign.getStatus() != CampaignStatus.COMPLETED) {
+            return null;
+        }
+        if (campaign.getAudit() == null || campaign.getAudit().updatedAt() == null) {
+            return null;
+        }
+        return campaign.getAudit().updatedAt().plus(kpiSettleGrace);
+    }
+
     @Override
     public WorkspaceView finalizeScores(Actor actor, UUID workspaceId) {
         return tx.inTransaction(() -> {
@@ -261,21 +303,30 @@ public class CollaborationService implements CollaborationUseCase {
             // Giá cố định: chỉ khoá tỷ lệ (nhiệm vụ xong ăn đủ %, chưa xong 0%) — payment-service gọi trước khi chi.
             // Theo tỷ lệ task: cần xong hết, trừ khi chiến dịch đã kết thúc / huỷ — khi đó task chưa xong (vd. KOC bỏ,
             // OVERDUE) tính 0% giống giá cố định, để KOC vẫn được trả phần đã làm thay vì kẹt chi trả mãi.
+            boolean settleUnmeasured = false;
             if (isTaskWeighted(ctx.campaign())) {
                 long notDone = list.stream().filter(t -> t.getStatus() != TaskStatus.DONE).count();
                 if (notDone > 0 && !ctx.campaign().isFinished()) {
                     throw new DomainRuleViolationException("Còn " + notDone + " nhiệm vụ chưa hoàn thành");
                 }
                 // "Chưa chấm": task KPI chưa có % đạt (chờ số liệu đăng + 7 ngày hoặc Business chỉnh tay), task thường chưa có điểm.
-                // Chiến dịch đã kết thúc / huỷ: task KPI không bao giờ có số đo thì tính 0% (đặt ngay dưới, khi chốt).
-                boolean finished = ctx.campaign().isFinished();
+                // Task KPI không có số đo tính 0% (đặt ngay dưới, khi chốt) chỉ khi: campaign huỷ, hoặc campaign
+                // COMPLETED đã quá grace — số đo (đăng + 7 ngày) có thể về sau khi kết thúc, chốt sớm thì KOC mất tiền.
+                Instant settleAt = kpiSettleAt(ctx.campaign());
+                settleUnmeasured = settleAt != null && !clock.instant().isBefore(settleAt);
                 long unscored = list.stream().filter(t -> t.isUnrated() && !t.hasKpi()).count();
-                long unmeasured = finished ? 0 : list.stream().filter(t -> t.isUnrated() && t.hasKpi()).count();
+                long unmeasured = settleUnmeasured ? 0 : list.stream().filter(t -> t.isUnrated() && t.hasKpi()).count();
                 if (unscored > 0 || unmeasured > 0) {
                     List<String> parts = new ArrayList<>();
                     if (unscored > 0) parts.add(unscored + " nhiệm vụ chưa chấm điểm");
                     if (unmeasured > 0) parts.add(unmeasured + " nhiệm vụ chưa có % KPI");
-                    throw new DomainRuleViolationException("Còn " + String.join(", ", parts));
+                    String message = "Còn " + String.join(", ", parts);
+                    if (unmeasured > 0 && ctx.campaign().isFinished()) {
+                        message += settleAt == null ? " — Chờ số đo KPI"
+                                : " — Chờ số đo KPI tới " + VN_DATE_TIME.format(settleAt)
+                                + " (hoặc chỉnh tay % đạt)";
+                    }
+                    throw new DomainRuleViolationException(message);
                 }
             }
             boolean legacyFixed = !isTaskWeighted(ctx.campaign())
@@ -287,7 +338,7 @@ public class CollaborationService implements CollaborationUseCase {
                 throw new DomainRuleViolationException("Tổng tỷ lệ các nhiệm vụ phải đúng 100% (hiện tại "
                         + total.stripTrailingZeros().toPlainString() + "%)");
             }
-            if (isTaskWeighted(ctx.campaign()) && ctx.campaign().isFinished()) {
+            if (settleUnmeasured) {
                 for (Task t : list) {
                     if (t.settleUnmeasuredKpi()) {
                         tasks.save(t);

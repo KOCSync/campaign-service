@@ -21,7 +21,10 @@ import com.coreflows.campaign.core.domain.model.CampaignDetails;
 import com.coreflows.campaign.core.domain.model.CampaignStatus;
 import com.coreflows.campaign.core.domain.model.Invitation;
 import com.coreflows.campaign.core.domain.model.InvitationStatus;
+import com.coreflows.campaign.core.domain.model.PaymentModel;
+import com.coreflows.campaign.core.domain.model.Task;
 import com.coreflows.campaign.core.domain.model.TaskStatus;
+import com.coreflows.campaign.core.domain.model.WorkspaceStatus;
 import com.coreflows.campaign.core.domain.model.UserRole;
 import com.coreflows.campaign.core.domain.model.Workspace;
 import com.coreflows.campaign.core.domain.model.CampaignCodeGenerator;
@@ -242,7 +245,7 @@ public class CampaignService implements CampaignUseCase {
                 campaign.cancel();
             } else {
                 if (campaign.getStatus() == CampaignStatus.ACTIVE) { // sai trạng thái thì để complete() báo lỗi gốc
-                    requireNoSubmittedTasks(list);
+                    requireReadyToComplete(campaign, list);
                 }
                 campaign.complete();
             }
@@ -258,16 +261,37 @@ public class CampaignService implements CampaignUseCase {
      * Không kết thúc campaign khi còn task KOC đã nộp chờ duyệt (ở bất kỳ workspace nào): Business phải duyệt hoặc yêu
      * cầu sửa trước, nếu không task kẹt SUBMITTED mãi trên workspace đã đóng và KOC mất phần đã làm.
      */
-    private void requireNoSubmittedTasks(List<Workspace> list) {
+    /**
+     * Thêm: workspace chưa huỷ có nhiệm vụ mà tổng tỷ lệ ≠ 100% thì không kết thúc — sau COMPLETED không đổi tỷ lệ
+     * được nữa nên workspace đó không bao giờ chốt điểm được (payment-service giữ tiền). Dữ liệu cũ giá cố định chưa
+     * nhiệm vụ nào có tỷ lệ thì bỏ qua (chốt như trước). Kiểm cùng lúc, báo gộp các lý do.
+     */
+    private void requireReadyToComplete(Campaign campaign, List<Workspace> list) {
         if (tasks == null || list.isEmpty()) {
             return;
         }
-        long submitted = tasks.findByWorkspaceIds(list.stream().map(Workspace::getId).toList()).stream()
-                .filter(t -> t.getStatus() == TaskStatus.SUBMITTED)
+        List<Task> all = tasks.findByWorkspaceIds(list.stream().map(Workspace::getId).toList());
+        long submitted = all.stream().filter(t -> t.getStatus() == TaskStatus.SUBMITTED).count();
+        boolean weighted = campaign.getDetails().paymentModel() == PaymentModel.TASK_WEIGHTED;
+        Map<UUID, List<Task>> byWorkspace = all.stream().collect(Collectors.groupingBy(Task::getWorkspaceId));
+        long badWeight = list.stream()
+                .filter(w -> w.getStatus() != WorkspaceStatus.CANCELLED && !w.isScoresFinalized())
+                .map(w -> byWorkspace.getOrDefault(w.getId(), List.of()))
+                .filter(ts -> !ts.isEmpty())
+                .filter(ts -> weighted || ts.stream().anyMatch(t -> t.getWeightPercent() != null))
+                .filter(ts -> ts.stream().anyMatch(t -> t.getWeightPercent() == null)
+                        || ts.stream().map(Task::getWeightPercent).reduce(BigDecimal.ZERO, BigDecimal::add)
+                        .compareTo(Task.FULL_WEIGHT) != 0)
                 .count();
+        List<String> reasons = new java.util.ArrayList<>();
         if (submitted > 0) {
-            throw new DomainRuleViolationException("Còn " + submitted
-                    + " nhiệm vụ đã nộp chờ duyệt — duyệt hoặc yêu cầu sửa trước khi kết thúc");
+            reasons.add("Còn " + submitted + " nhiệm vụ đã nộp chờ duyệt — duyệt hoặc yêu cầu sửa trước khi kết thúc");
+        }
+        if (badWeight > 0) {
+            reasons.add("Còn " + badWeight + " workspace có tổng tỷ lệ nhiệm vụ chưa đúng 100%");
+        }
+        if (!reasons.isEmpty()) {
+            throw new DomainRuleViolationException(String.join("; ", reasons));
         }
     }
 

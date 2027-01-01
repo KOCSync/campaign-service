@@ -132,7 +132,7 @@ class TaskKpiTest {
         t.recordKpiResult(400, 0, MEASURED);
         assertThat(t.getAchievedPercent()).isEqualByComparingTo("40");
 
-        t.overrideAchievedPercent(new BigDecimal("85.5"));
+        t.overrideAchievedPercent(new BigDecimal("85.5"), "Lý do kiểm thử");
         assertThat(t.getAchievedPercent()).isEqualByComparingTo("85.50");
         assertThat(t.getAchievedPercent().scale()).isEqualTo(2);
         assertThat(t.isAchievedPercentOverridden()).isTrue();
@@ -147,9 +147,9 @@ class TaskKpiTest {
     @Test
     void overrideBeforeAnyMeasurementIsAllowed() {
         Task t = done(null, 100L);
-        t.overrideAchievedPercent(BigDecimal.ZERO);
+        t.overrideAchievedPercent(BigDecimal.ZERO, "Lý do kiểm thử");
         assertThat(t.getAchievedPercent()).isEqualByComparingTo("0");
-        t.overrideAchievedPercent(new BigDecimal("100"));
+        t.overrideAchievedPercent(new BigDecimal("100"), "Lý do kiểm thử");
         assertThat(t.getAchievedPercent()).isEqualByComparingTo("100");
         t.recordKpiResult(0, 10, MEASURED);
         assertThat(t.getAchievedPercent()).isEqualByComparingTo("100");
@@ -158,19 +158,19 @@ class TaskKpiTest {
     @Test
     void overrideValidatesRangeScaleStatusAndKpi() {
         Task t = done(1000L, null);
-        assertThatThrownBy(() -> t.overrideAchievedPercent(new BigDecimal("-0.01"))).hasMessageContaining("0 đến 100");
-        assertThatThrownBy(() -> t.overrideAchievedPercent(new BigDecimal("100.01"))).hasMessageContaining("0 đến 100");
-        assertThatThrownBy(() -> t.overrideAchievedPercent(null)).hasMessageContaining("0 đến 100");
-        assertThatThrownBy(() -> t.overrideAchievedPercent(new BigDecimal("33.333")))
+        assertThatThrownBy(() -> t.overrideAchievedPercent(new BigDecimal("-0.01"), "Lý do kiểm thử")).hasMessageContaining("0 đến 100");
+        assertThatThrownBy(() -> t.overrideAchievedPercent(new BigDecimal("100.01"), "Lý do kiểm thử")).hasMessageContaining("0 đến 100");
+        assertThatThrownBy(() -> t.overrideAchievedPercent(null, "Lý do kiểm thử")).hasMessageContaining("0 đến 100");
+        assertThatThrownBy(() -> t.overrideAchievedPercent(new BigDecimal("33.333"), "Lý do kiểm thử"))
                 .hasMessageContaining("2 chữ số");
-        t.overrideAchievedPercent(new BigDecimal("33.330"));
+        t.overrideAchievedPercent(new BigDecimal("33.330"), "Lý do kiểm thử");
         assertThat(t.getAchievedPercent()).isEqualByComparingTo("33.33");
 
         Task inProgress = task(1000L, null);
         inProgress.start();
-        assertThatThrownBy(() -> inProgress.overrideAchievedPercent(BigDecimal.TEN))
+        assertThatThrownBy(() -> inProgress.overrideAchievedPercent(BigDecimal.TEN, "Lý do kiểm thử"))
                 .hasMessageContaining("đã hoàn thành");
-        assertThatThrownBy(() -> done(null, null).overrideAchievedPercent(BigDecimal.TEN))
+        assertThatThrownBy(() -> done(null, null).overrideAchievedPercent(BigDecimal.TEN, "Lý do kiểm thử"))
                 .hasMessageContaining("không có mục tiêu KPI");
         assertThat(inProgress.isAchievedPercentOverridden()).isFalse();
     }
@@ -205,7 +205,7 @@ class TaskKpiTest {
     void restoreKeepsKpiState() {
         Task t = Task.restore(UUID.randomUUID(), UUID.randomUUID(), "V", null, null, TaskStatus.DONE,
                 BigDecimal.TEN, null,
-                new Task.Kpi(1000L, 50L, 900L, 60L, MEASURED, new BigDecimal("95.00"), true), null);
+                new Task.Kpi(1000L, 50L, 900L, 60L, MEASURED, new BigDecimal("95.00"), true, "Lý do cũ"), null);
         assertThat(t.hasKpi()).isTrue();
         assertThat(t.getKpiActualLikes()).isEqualTo(60L);
         assertThat(t.getAchievedPercent()).isEqualByComparingTo("95");

@@ -161,6 +161,12 @@ public final class CollaborationEntities {
         @Column(name = "achieved_percent_overridden")
         private Boolean achievedPercentOverridden;
 
+        @Column(name = "achieved_percent_reason", length = 500)
+        private String achievedPercentReason;
+
+        @Column(name = "status_before_overdue", length = 20)
+        private String statusBeforeOverdue;
+
         public TaskJpaEntity(UUID id, UUID workspaceId) {
             this.id = id;
             this.workspaceId = workspaceId;

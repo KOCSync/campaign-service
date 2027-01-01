@@ -90,7 +90,7 @@ class CampaignEndRulesTest {
 
         assertThat(service.scoreTask(business, plain.getId(), 9).getScore()).isEqualTo(9);
         assertThat(service.scoreTask(business, plain.getId(), 6).getScore()).isEqualTo(6); // chấm lại tới khi chốt
-        assertThat(service.overrideAchievedPercent(business, kpi.getId(), new BigDecimal("70")).getAchievedPercent())
+        assertThat(service.overrideAchievedPercent(business, kpi.getId(), new BigDecimal("70"), "Lý do kiểm thử").getAchievedPercent())
                 .isEqualByComparingTo("70");
         assertThat(service.finalizeScores(business, ws.getId()).workspace().isScoresFinalized()).isTrue();
         assertThat(kpi.isAchievedPercentOverridden()).isTrue();
@@ -138,7 +138,7 @@ class CampaignEndRulesTest {
         assertThat(first).isEqualTo(now).isEqualTo(second);
         // Đã chốt thì không chấm lại nữa, kể cả workspace huỷ.
         assertThatThrownBy(() -> service.scoreTask(business, t.getId(), 3)).hasMessageContaining("đã được chốt");
-        assertThatThrownBy(() -> service.overrideAchievedPercent(business, t.getId(), BigDecimal.ONE))
+        assertThatThrownBy(() -> service.overrideAchievedPercent(business, t.getId(), BigDecimal.ONE, "Lý do kiểm thử"))
                 .hasMessageContaining("đã được chốt");
         assertThat(t.getScore()).isEqualTo(10);
     }
@@ -212,8 +212,9 @@ class CampaignEndRulesTest {
     void completeBlockedWhileTasksSubmittedAcrossWorkspaces() {
         Workspace other = workspace();
         submittedTask(ws);
+        task(ws, "90", null);
         submittedTask(other);
-        Task done = task(other, "10", null);
+        Task done = task(other, "90", null);
         done(done);
 
         assertThatThrownBy(() -> campaigns().complete(business, campaign.getId()))
@@ -224,8 +225,79 @@ class CampaignEndRulesTest {
     }
 
     @Test
+    void completeBlockedWhileActiveWorkspaceWeightIsNot100() {
+        Workspace other = workspace();
+        Workspace empty = workspace(); // chưa có nhiệm vụ → bỏ qua
+        task(ws, "60", null);
+        task(ws, "30", null); // 90%
+        task(other, "100", null);
+        var service = campaigns();
+        assertThatThrownBy(() -> service.complete(business, campaign.getId()))
+                .isInstanceOf(DomainRuleViolationException.class)
+                .hasMessage("Còn 1 workspace có tổng tỷ lệ nhiệm vụ chưa đúng 100%");
+        assertThat(campaign.getStatus()).isEqualTo(CampaignStatus.ACTIVE);
+        assertThat(workspaces).extracting(Workspace::getStatus).containsOnly(WorkspaceStatus.ACTIVE);
+        task(ws, "10", null);
+        assertThat(service.complete(business, campaign.getId()).getStatus()).isEqualTo(CampaignStatus.COMPLETED);
+        assertThat(empty.getStatus()).isEqualTo(WorkspaceStatus.CLOSED);
+    }
+
+    @Test
+    void completeReportsSubmittedAndWeightTogether() {
+        submittedTask(ws); // 10%
+        Workspace other = workspace();
+        task(other, "100", null);
+        Workspace over = workspace();
+        task(over, "50", null);
+        assertThatThrownBy(() -> campaigns().complete(business, campaign.getId()))
+                .hasMessage("Còn 1 nhiệm vụ đã nộp chờ duyệt — duyệt hoặc yêu cầu sửa trước khi kết thúc; "
+                        + "Còn 2 workspace có tổng tỷ lệ nhiệm vụ chưa đúng 100%");
+    }
+
+    @Test
+    void completeIgnoresWeightOfCancelledOrFinalizedWorkspace() {
+        task(ws, "100", null);
+        Workspace cancelled = workspace();
+        task(cancelled, "40", null);
+        cancelled.close(true);
+        Workspace finalized = workspace();
+        task(finalized, "40", null);
+        finalized.finalizeScores(now);
+        assertThat(campaigns().complete(business, campaign.getId()).getStatus()).isEqualTo(CampaignStatus.COMPLETED);
+    }
+
+    @Test
+    void completeChecksWeightForFixedCampaignExceptLegacyWithoutWeights() {
+        campaign = campaign(CampaignStatus.ACTIVE, PaymentModel.FIXED, 3);
+        task(ws, "70", null);
+        assertThatThrownBy(() -> campaigns().complete(business, campaign.getId()))
+                .hasMessage("Còn 1 workspace có tổng tỷ lệ nhiệm vụ chưa đúng 100%");
+
+        tasks.clear();
+        Task legacy = Task.create(ws.getId(), "Cũ", null, deadline(), null); // giá cố định cũ, không tỷ lệ
+        tasks.add(legacy);
+        assertThat(campaigns().complete(business, campaign.getId()).getStatus()).isEqualTo(CampaignStatus.COMPLETED);
+    }
+
+    @Test
+    void weightNullInTaskWeightedWorkspaceBlocksComplete() {
+        task(ws, "100", null);
+        tasks.add(Task.create(ws.getId(), "Không tỷ lệ", null, deadline(), null));
+        assertThatThrownBy(() -> campaigns().complete(business, campaign.getId()))
+                .hasMessage("Còn 1 workspace có tổng tỷ lệ nhiệm vụ chưa đúng 100%");
+    }
+
+    @Test
+    void cancelIsNotBlockedByWeightTotal() {
+        campaign = campaign(CampaignStatus.READY_TO_RECRUIT, PaymentModel.TASK_WEIGHTED, 3);
+        task(ws, "30", null);
+        assertThat(campaigns().cancel(business, campaign.getId()).getStatus()).isEqualTo(CampaignStatus.CANCELLED);
+    }
+
+    @Test
     void completeSucceedsOnceSubmittedTasksAreReviewed() {
         Task s = submittedTask(ws);
+        task(ws, "90", null);
         var service = campaigns();
         assertThatThrownBy(() -> service.complete(business, campaign.getId()))
                 .hasMessageStartingWith("Còn 1 nhiệm vụ đã nộp chờ duyệt");
@@ -237,10 +309,10 @@ class CampaignEndRulesTest {
 
     @Test
     void completeIgnoresTasksInOtherStatuses() {
-        task(ws, "10", null);                         // PENDING
-        task(ws, "10", null).start();                 // IN_PROGRESS
-        done(task(ws, "10", null));                   // DONE
-        Task late = task(ws, "10", null);
+        task(ws, "25", null);                         // PENDING
+        task(ws, "25", null).start();                 // IN_PROGRESS
+        done(task(ws, "25", null));                   // DONE
+        Task late = task(ws, "25", null);
         late.markOverdueIfLate(deadline().plusSeconds(1)); // OVERDUE
         assertThat(late.getStatus()).isEqualTo(TaskStatus.OVERDUE);
         assertThat(campaigns().complete(business, campaign.getId()).getStatus()).isEqualTo(CampaignStatus.COMPLETED);
@@ -311,7 +383,9 @@ class CampaignEndRulesTest {
 
         assertThat(unmeasured.getAchievedPercent()).isEqualByComparingTo("0");
         assertThat(unmeasured.isAchievedPercentOverridden()).isFalse();
+        assertThat(unmeasured.getAchievedPercentReason()).isEqualTo("Không có số đo khi chiến dịch kết thúc");
         assertThat(measuredTask.getAchievedPercent()).isEqualByComparingTo("40");
+        assertThat(measuredTask.getAchievedPercentReason()).isNull();
         assertThat(taskSaves - before).isEqualTo(1); // chỉ lưu task được gán 0%
     }
 
@@ -327,10 +401,85 @@ class CampaignEndRulesTest {
     }
 
     @Test
+    void completedWithinGraceStillWaitsForMeasurement() {
+        Task kpi = task(ws, "100", 1000L);
+        done(kpi);
+        // Kết thúc lúc 2026-12-25 07:00 (giờ VN) → grace 10 ngày tới 2027-01-04 07:00; now = 2027-01-01.
+        endAt(CampaignStatus.COMPLETED, Instant.parse("2026-12-25T00:00:00Z"));
+        int before = taskSaves;
+        assertThatThrownBy(() -> collab().finalizeScores(business, ws.getId()))
+                .isInstanceOf(DomainRuleViolationException.class)
+                .hasMessage("Còn 1 nhiệm vụ chưa có % KPI — Chờ số đo KPI tới 07:00 04/01/2027 (hoặc chỉnh tay % đạt)");
+        assertThat(kpi.getAchievedPercent()).isNull();
+        assertThat(taskSaves).isEqualTo(before);
+        assertThat(ws.isScoresFinalized()).isFalse();
+        // Số đo về trong grace (workspace COMPLETED vẫn nhận) → chốt theo số đo thật.
+        collab().recordKpiResult(kpi.getId(), 600, 0, measured);
+        assertThat(collab().finalizeScores(business, ws.getId()).workspace().isScoresFinalized()).isTrue();
+        assertThat(kpi.getAchievedPercent()).isEqualByComparingTo("60");
+        assertThat(kpi.getAchievedPercentReason()).isNull();
+    }
+
+    @Test
+    void completedGraceBoundaryIsInclusive() {
+        Task kpi = task(ws, "100", 1000L);
+        done(kpi);
+        endAt(CampaignStatus.COMPLETED, now.minus(CollaborationService.DEFAULT_KPI_SETTLE_GRACE).plusNanos(1));
+        assertThatThrownBy(() -> collab().finalizeScores(business, ws.getId())).hasMessageContaining("Chờ số đo KPI tới");
+        endAt(CampaignStatus.COMPLETED, now.minus(CollaborationService.DEFAULT_KPI_SETTLE_GRACE)); // đúng mốc
+        assertThat(collab().finalizeScores(business, ws.getId()).workspace().isScoresFinalized()).isTrue();
+        assertThat(kpi.getAchievedPercent()).isEqualByComparingTo("0");
+        assertThat(kpi.getAchievedPercentReason()).isEqualTo(Task.UNMEASURED_SETTLE_REASON);
+    }
+
+    @Test
+    void completedWithinGraceAllowsManualOverrideToFinalize() {
+        Task kpi = task(ws, "100", 1000L);
+        done(kpi);
+        endAt(CampaignStatus.COMPLETED, now.minusSeconds(60));
+        collab().overrideAchievedPercent(business, kpi.getId(), new BigDecimal("30"), "KOC xoá bài sau khi đăng");
+        assertThat(collab().finalizeScores(business, ws.getId()).workspace().isScoresFinalized()).isTrue();
+        assertThat(kpi.getAchievedPercent()).isEqualByComparingTo("30");
+    }
+
+    @Test
+    void completedWithoutKnownEndTimeWaitsConservatively() {
+        Task kpi = task(ws, "100", 1000L);
+        done(kpi);
+        endAt(CampaignStatus.COMPLETED, null);
+        assertThatThrownBy(() -> collab().finalizeScores(business, ws.getId()))
+                .hasMessage("Còn 1 nhiệm vụ chưa có % KPI — Chờ số đo KPI");
+        assertThat(kpi.getAchievedPercent()).isNull();
+    }
+
+    @Test
+    void cancelledCampaignSettlesImmediately() {
+        Task kpi = task(ws, "100", 1000L);
+        done(kpi);
+        endAt(CampaignStatus.CANCELLED, now); // vừa huỷ
+        assertThat(collab().finalizeScores(business, ws.getId()).workspace().isScoresFinalized()).isTrue();
+        assertThat(kpi.getAchievedPercent()).isEqualByComparingTo("0");
+    }
+
+    @Test
+    void customGraceIsUsedAndNegativeRejected() {
+        Task kpi = task(ws, "100", 1000L);
+        done(kpi);
+        endAt(CampaignStatus.COMPLETED, now.minusSeconds(3600));
+        var service = collab();
+        service.setKpiSettleGrace(java.time.Duration.ofMinutes(30));
+        assertThat(service.finalizeScores(business, ws.getId()).workspace().isScoresFinalized()).isTrue();
+        assertThat(kpi.getAchievedPercent()).isEqualByComparingTo("0");
+        assertThatThrownBy(() -> service.setKpiSettleGrace(java.time.Duration.ofSeconds(-1)))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> service.setKpiSettleGrace(null)).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
     void endedCampaignKeepsManualOverride() {
         Task kpi = task(ws, "100", 1000L);
         done(kpi);
-        collab().overrideAchievedPercent(business, kpi.getId(), new BigDecimal("55"));
+        collab().overrideAchievedPercent(business, kpi.getId(), new BigDecimal("55"), "Lý do kiểm thử");
         end(CampaignStatus.COMPLETED);
         collab().finalizeScores(business, ws.getId());
         assertThat(kpi.getAchievedPercent()).isEqualByComparingTo("55");
@@ -373,7 +522,7 @@ class CampaignEndRulesTest {
         end(CampaignStatus.CANCELLED);
         var service = collab();
         service.finalizeScores(business, ws.getId());
-        assertThatThrownBy(() -> service.overrideAchievedPercent(business, kpi.getId(), BigDecimal.TEN))
+        assertThatThrownBy(() -> service.overrideAchievedPercent(business, kpi.getId(), BigDecimal.TEN, "Lý do kiểm thử"))
                 .hasMessageContaining("đã được chốt");
         assertThat(kpi.getAchievedPercent()).isEqualByComparingTo("0");
     }
@@ -407,14 +556,24 @@ class CampaignEndRulesTest {
     // ================================================================ fixtures
 
     private Campaign campaign(CampaignStatus status, PaymentModel model, Integer kocQty) {
+        return campaign(status, model, kocQty, null);
+    }
+
+    private Campaign campaign(CampaignStatus status, PaymentModel model, Integer kocQty, Instant updatedAt) {
         return Campaign.restore(campaign == null ? UUID.randomUUID() : campaign.getId(), "CPNTEST", businessId,
                 new CampaignDetails("C", "PR", new BigDecimal("1000000"), kocQty, model,
                         LocalDate.of(2026, 12, 1), LocalDate.of(2027, 2, 1), List.of("tiktok")),
-                status, null, List.of(), List.of(), List.of(), null);
+                status, null, List.of(), List.of(), List.of(),
+                updatedAt == null ? null : new AuditInfo(updatedAt, null, updatedAt, null));
     }
 
+    /** Kết thúc đã quá grace mặc định (10 ngày) — luật cũ: task KPI chưa có số đo tính 0% khi chốt. */
     private void end(CampaignStatus status) {
-        campaign = campaign(status, campaign.getDetails().paymentModel(), 3);
+        endAt(status, now.minus(CollaborationService.DEFAULT_KPI_SETTLE_GRACE).minusSeconds(1));
+    }
+
+    private void endAt(CampaignStatus status, Instant endedAt) {
+        campaign = campaign(status, campaign.getDetails().paymentModel(), 3, endedAt);
         workspaces.forEach(w -> w.close(status == CampaignStatus.CANCELLED));
     }
 

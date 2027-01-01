@@ -7,6 +7,8 @@ import com.coreflows.campaign.core.domain.exception.ConflictException;
 import com.coreflows.campaign.core.domain.exception.DomainRuleViolationException;
 import com.coreflows.campaign.core.domain.exception.NotFoundException;
 import com.coreflows.campaign.core.domain.exception.OperationNotPermittedException;
+import com.coreflows.campaign.core.domain.model.Task;
+import com.coreflows.campaign.core.domain.model.TaskStatus;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -58,7 +60,7 @@ class WorkspaceControllerRequestTest extends ApiRequestTestBase {
         when(collaboration.updateTask(any(), any(), any(), any(), any(), any(), any(), any())).thenReturn(Fixtures.task());
         when(collaboration.changeTaskWeight(any(), any(), any())).thenReturn(Fixtures.task());
         when(collaboration.scoreTask(any(), any(), anyInt())).thenReturn(Fixtures.task());
-        when(collaboration.overrideAchievedPercent(any(), any(), any())).thenReturn(Fixtures.task());
+        when(collaboration.overrideAchievedPercent(any(), any(), any(), any())).thenReturn(Fixtures.task());
         when(collaboration.listTasks(any(), any())).thenReturn(List.of(Fixtures.task()));
         when(collaboration.changeTaskStatus(any(), any(), any())).thenReturn(Fixtures.task());
         when(collaboration.reconcileApprovedDraft(any(), any(), any())).thenReturn(Fixtures.task());
@@ -404,12 +406,12 @@ class WorkspaceControllerRequestTest extends ApiRequestTestBase {
                 "{\"achievedPercent\":\"50%\"}", "{\"achievedPercent\":"})
         void khong_hop_le_400(String body) throws Exception {
             mvc.perform(json(BUSINESS, put(TASK + "/achieved-percent"), body)).andExpect(status().isBadRequest());
-            verify(collaboration, never()).overrideAchievedPercent(any(), any(), any());
+            verify(collaboration, never()).overrideAchievedPercent(any(), any(), any(), any());
         }
 
         @Test
         void task_khong_co_kpi_422_da_chot_409_sai_role_403() throws Exception {
-            when(collaboration.overrideAchievedPercent(any(), any(), any()))
+            when(collaboration.overrideAchievedPercent(any(), any(), any(), any()))
                     .thenThrow(new DomainRuleViolationException("Task không có KPI"))
                     .thenThrow(new ConflictException("Đã chốt"));
             String url = TASK + "/achieved-percent";
@@ -418,6 +420,47 @@ class WorkspaceControllerRequestTest extends ApiRequestTestBase {
             mvc.perform(json(KOC, put(url), "{\"achievedPercent\":50}")).andExpect(status().isForbidden());
             mvc.perform(put(url).contentType("application/json").content("{\"achievedPercent\":50}"))
                     .andExpect(status().isUnauthorized());
+        }
+
+        @Test
+        void reason_truyen_xuong_use_case_va_tra_ve_trong_response() throws Exception {
+            Task t = Task.restore(UUID.randomUUID(), ID, "V", null, null, TaskStatus.DONE, new BigDecimal("50"), null,
+                    new Task.Kpi(1000L, null, 800L, 0L, null, new BigDecimal("40"), true, "Đăng trễ 2 ngày"), null);
+            when(collaboration.overrideAchievedPercent(any(), any(), any(), eq("  Đăng trễ 2 ngày "))).thenReturn(t);
+            mvc.perform(json(BUSINESS, put(TASK + "/achieved-percent"),
+                            "{\"achievedPercent\":40,\"reason\":\"  Đăng trễ 2 ngày \"}"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.achievedPercentReason").value("Đăng trễ 2 ngày"))
+                    .andExpect(jsonPath("$.kpiMeasuredPercent").value(80.0))
+                    .andExpect(jsonPath("$.statusBeforeOverdue").doesNotExist())
+                    .andExpect(jsonPath("$.editable").value(false));
+        }
+
+        @Test
+        void khong_gui_reason_thi_use_case_nhan_null() throws Exception {
+            mvc.perform(json(BUSINESS, put(TASK + "/achieved-percent"), "{\"achievedPercent\":90}"))
+                    .andExpect(status().isOk());
+            verify(collaboration).overrideAchievedPercent(any(), any(), any(), isNull());
+        }
+
+        @Test
+        void reason_sai_kieu_hoac_qua_dai_400() throws Exception {
+            String url = TASK + "/achieved-percent";
+            mvc.perform(json(BUSINESS, put(url), "{\"achievedPercent\":10,\"reason\":{\"a\":1}}"))
+                    .andExpect(status().isBadRequest());
+            mvc.perform(json(BUSINESS, put(url), "{\"achievedPercent\":10,\"reason\":[\"abcde\"]}"))
+                    .andExpect(status().isBadRequest());
+            mvc.perform(json(BUSINESS, put(url), "{\"achievedPercent\":10,\"reason\":\"" + "x".repeat(2001) + "\"}"))
+                    .andExpect(status().isBadRequest());
+            verify(collaboration, never()).overrideAchievedPercent(any(), any(), any(), any());
+        }
+
+        @Test
+        void thieu_reason_khi_ha_thap_422() throws Exception {
+            when(collaboration.overrideAchievedPercent(any(), any(), any(), any()))
+                    .thenThrow(new DomainRuleViolationException("% đạt thấp hơn số đo (80%) — nhập lý do"));
+            mvc.perform(json(BUSINESS, put(TASK + "/achieved-percent"), "{\"achievedPercent\":10}"))
+                    .andExpect(status().isUnprocessableEntity());
         }
     }
 
@@ -451,6 +494,22 @@ class WorkspaceControllerRequestTest extends ApiRequestTestBase {
         void happy_200(String role) throws Exception {
             mvc.perform(as(role, get(WS + "/tasks"))).andExpect(status().isOk())
                     .andExpect(jsonPath("$[0].title").value("Quay video"));
+        }
+
+        @Test
+        void tra_trang_thai_truoc_qua_han_va_editable() throws Exception {
+            Task neverStarted = Task.restore(UUID.randomUUID(), ID, "Chưa làm", null, Instant.parse("2026-01-01T00:00:00Z"),
+                    TaskStatus.OVERDUE, TaskStatus.PENDING, BigDecimal.TEN, null, Task.Kpi.NONE, null);
+            Task started = Task.restore(UUID.randomUUID(), ID, "Đang làm", null, Instant.parse("2026-01-01T00:00:00Z"),
+                    TaskStatus.OVERDUE, TaskStatus.IN_PROGRESS, BigDecimal.TEN, null, Task.Kpi.NONE, null);
+            when(collaboration.listTasks(any(), any())).thenReturn(List.of(neverStarted, started, Fixtures.task()));
+            mvc.perform(as(BUSINESS, get(WS + "/tasks"))).andExpect(status().isOk())
+                    .andExpect(jsonPath("$[0].statusBeforeOverdue").value("PENDING"))
+                    .andExpect(jsonPath("$[0].editable").value(true))
+                    .andExpect(jsonPath("$[1].statusBeforeOverdue").value("IN_PROGRESS"))
+                    .andExpect(jsonPath("$[1].editable").value(false))
+                    .andExpect(jsonPath("$[2].editable").value(true))
+                    .andExpect(jsonPath("$[2].kpiMeasuredPercent").doesNotExist());
         }
 
         @Test

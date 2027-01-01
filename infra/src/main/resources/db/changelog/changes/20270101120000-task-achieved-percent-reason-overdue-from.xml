@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+            https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <changeSet id="20270101120000-add-column-tasks-achieved_percent_reason" author="PhamPhucThien">
+        <preConditions onFail="MARK_RAN">
+            <tableExists tableName="tasks"/>
+            <not><columnExists tableName="tasks" columnName="achieved_percent_reason"/></not>
+        </preConditions>
+        <comment>Lý do Business chỉnh tay % đạt KPI (bắt buộc khi thấp hơn % tự tính hoặc chưa có số đo), hoặc lý do hệ thống khi tự tính 0% lúc campaign kết thúc.</comment>
+        <sql>
+            ALTER TABLE tasks ADD COLUMN achieved_percent_reason varchar(500);
+        </sql>
+        <rollback>
+            <sql>ALTER TABLE tasks DROP COLUMN achieved_percent_reason;</sql>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="20270101120010-add-column-tasks-status_before_overdue" author="PhamPhucThien">
+        <preConditions onFail="MARK_RAN">
+            <tableExists tableName="tasks"/>
+            <not><columnExists tableName="tasks" columnName="status_before_overdue"/></not>
+        </preConditions>
+        <comment>Trạng thái task ngay trước khi job gắn cờ OVERDUE (PENDING / IN_PROGRESS). NULL = không quá hạn hoặc dữ liệu cũ (coi như IN_PROGRESS).</comment>
+        <sql>
+            ALTER TABLE tasks ADD COLUMN status_before_overdue varchar(20);
+        </sql>
+        <rollback>
+            <sql>ALTER TABLE tasks DROP COLUMN status_before_overdue;</sql>
+        </rollback>
+    </changeSet>
+
+</databaseChangeLog>

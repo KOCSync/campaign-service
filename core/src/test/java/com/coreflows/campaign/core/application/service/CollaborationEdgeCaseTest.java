@@ -241,13 +241,16 @@ class CollaborationEdgeCaseTest {
     }
 
     @Test
-    void completedCampaignStillAllowsScoringAndRaisingWeight() {
+    void completedCampaignStillAllowsScoringButLocksWeight() {
         var service = service(PaymentModel.TASK_WEIGHTED);
-        Task t = service.createTask(business, workspace.getId(), "A", null, deadline(), new BigDecimal("90"));
+        Task t = service.createTask(business, workspace.getId(), "A", null, deadline(), new BigDecimal("100"));
         done(t);
         finishCampaign(CampaignStatus.COMPLETED);
         service.scoreTask(business, t.getId(), 7);
-        service.changeTaskWeight(business, t.getId(), new BigDecimal("100"));
+        // Kết thúc rồi thì khoá tỷ lệ (complete() đã bắt tổng 100%), kể cả tăng.
+        assertThatThrownBy(() -> service.changeTaskWeight(business, t.getId(), new BigDecimal("100")))
+                .isInstanceOf(DomainRuleViolationException.class)
+                .hasMessage("Chiến dịch đã kết thúc — không đổi tỷ lệ nhiệm vụ được nữa");
         assertThat(service.finalizeScores(business, workspace.getId()).workspace().isScoresFinalized()).isTrue();
     }
 

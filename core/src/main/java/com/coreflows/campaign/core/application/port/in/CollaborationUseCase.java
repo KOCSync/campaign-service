@@ -57,8 +57,11 @@ public interface CollaborationUseCase {
     /** Business chấm điểm số nguyên 0–10 cho task DONE (mô hình task_weighted, trước khi chốt điểm). */
     Task scoreTask(Actor actor, UUID taskId, int score);
 
-    /** Business chủ campaign chỉnh tay % đạt KPI (0–100) cho task KPI đã DONE, trước khi chốt điểm. */
-    Task overrideAchievedPercent(Actor actor, UUID taskId, BigDecimal achievedPercent);
+    /**
+     * Business chủ campaign chỉnh tay % đạt KPI (0–100) cho task KPI đã DONE, trước khi chốt điểm.
+     * {@code reason} bắt buộc khi thấp hơn % tự tính từ số đo hoặc chưa có số đo.
+     */
+    Task overrideAchievedPercent(Actor actor, UUID taskId, BigDecimal achievedPercent, String reason);
 
     /**
      * Nội bộ (content-service): số liệu KPI thực tế tại mốc đăng + 7 ngày. Trả {@code false} nếu task không có KPI

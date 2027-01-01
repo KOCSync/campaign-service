@@ -135,7 +135,7 @@ class TaskKpiServiceTest {
         assertThatThrownBy(() -> service.recordKpiResult(t.getId(), 1000, 0, measured))
                 .isInstanceOf(ConflictException.class);
         assertThat(t.getAchievedPercent()).isEqualByComparingTo("50");
-        assertThatThrownBy(() -> service.overrideAchievedPercent(business, t.getId(), BigDecimal.TEN))
+        assertThatThrownBy(() -> service.overrideAchievedPercent(business, t.getId(), BigDecimal.TEN, "Lý do kiểm thử"))
                 .hasMessageContaining("đã được chốt");
         assertThat(t.getAchievedPercent()).isEqualByComparingTo("50");
 
@@ -153,23 +153,23 @@ class TaskKpiServiceTest {
         var service = service(PaymentModel.TASK_WEIGHTED);
         Task t = service.createTask(business, workspace.getId(), "A", null, deadline(), new BigDecimal("100"),
                 1000L, null);
-        assertThatThrownBy(() -> service.overrideAchievedPercent(business, t.getId(), BigDecimal.TEN))
+        assertThatThrownBy(() -> service.overrideAchievedPercent(business, t.getId(), BigDecimal.TEN, "Lý do kiểm thử"))
                 .hasMessageContaining("đã hoàn thành");
         done(t);
         service.recordKpiResult(t.getId(), 300, 0, measured);
-        assertThatThrownBy(() -> service.overrideAchievedPercent(koc, t.getId(), BigDecimal.TEN))
+        assertThatThrownBy(() -> service.overrideAchievedPercent(koc, t.getId(), BigDecimal.TEN, "Lý do kiểm thử"))
                 .isInstanceOf(OperationNotPermittedException.class);
-        assertThatThrownBy(() -> service.overrideAchievedPercent(otherBusiness, t.getId(), BigDecimal.TEN))
+        assertThatThrownBy(() -> service.overrideAchievedPercent(otherBusiness, t.getId(), BigDecimal.TEN, "Lý do kiểm thử"))
                 .isInstanceOf(OperationNotPermittedException.class);
         assertThat(t.getAchievedPercent()).isEqualByComparingTo("30");
 
-        Task overridden = service.overrideAchievedPercent(business, t.getId(), new BigDecimal("85.5"));
+        Task overridden = service.overrideAchievedPercent(business, t.getId(), new BigDecimal("85.5"), "Lý do kiểm thử");
         assertThat(overridden.getAchievedPercent()).isEqualByComparingTo("85.5");
         assertThat(overridden.isAchievedPercentOverridden()).isTrue();
         service.recordKpiResult(t.getId(), 1000, 0, measured.plusSeconds(86_400));
         assertThat(t.getAchievedPercent()).isEqualByComparingTo("85.5");
         assertThat(t.getKpiActualViews()).isEqualTo(1000L);
-        assertThatThrownBy(() -> service.overrideAchievedPercent(business, t.getId(), new BigDecimal("101")))
+        assertThatThrownBy(() -> service.overrideAchievedPercent(business, t.getId(), new BigDecimal("101"), "Lý do kiểm thử"))
                 .isInstanceOf(DomainRuleViolationException.class);
     }
 
@@ -183,7 +183,7 @@ class TaskKpiServiceTest {
         done(plain);
         assertThatThrownBy(() -> service.scoreTask(business, kpi.getId(), 8))
                 .hasMessage("Nhiệm vụ theo KPI: chỉnh % đạt thay vì chấm điểm");
-        assertThatThrownBy(() -> service.overrideAchievedPercent(business, plain.getId(), BigDecimal.TEN))
+        assertThatThrownBy(() -> service.overrideAchievedPercent(business, plain.getId(), BigDecimal.TEN, "Lý do kiểm thử"))
                 .hasMessageContaining("không có mục tiêu KPI");
     }
 
@@ -211,7 +211,7 @@ class TaskKpiServiceTest {
         Task kpi = service.createTask(business, ws, "A", null, deadline(), new BigDecimal("100"), 1000L, 100L);
         done(kpi);
         assertThatThrownBy(() -> service.finalizeScores(business, ws)).hasMessageContaining("chưa có % KPI");
-        service.overrideAchievedPercent(business, kpi.getId(), new BigDecimal("60"));
+        service.overrideAchievedPercent(business, kpi.getId(), new BigDecimal("60"), "Lý do kiểm thử");
         assertThat(service.finalizeScores(business, ws).workspace().isScoresFinalized()).isTrue();
     }
 
@@ -227,6 +227,104 @@ class TaskKpiServiceTest {
         completeCampaign();
         assertThat(service.finalizeScores(business, ws).workspace().isScoresFinalized()).isTrue();
         assertThat(kpi.getAchievedPercent()).isNull();
+    }
+
+    @Test
+    void overrideBelowMeasurementNeedsReasonThroughService() {
+        var service = service(PaymentModel.TASK_WEIGHTED);
+        Task t = service.createTask(business, workspace.getId(), "A", null, deadline(), new BigDecimal("100"),
+                1000L, null);
+        done(t);
+        service.recordKpiResult(t.getId(), 700, 0, measured); // 70%
+        int before = saves;
+        assertThatThrownBy(() -> service.overrideAchievedPercent(business, t.getId(), new BigDecimal("60"), null))
+                .isInstanceOf(DomainRuleViolationException.class).hasMessageContaining("nhập lý do");
+        assertThatThrownBy(() -> service.overrideAchievedPercent(business, t.getId(), new BigDecimal("60"), "abc"))
+                .hasMessageContaining("từ 5 đến 500");
+        assertThat(saves).isEqualTo(before); // lỗi thì không lưu
+        assertThat(t.getAchievedPercent()).isEqualByComparingTo("70");
+
+        Task lowered = service.overrideAchievedPercent(business, t.getId(), new BigDecimal("60"), "  Đăng trễ 2 ngày ");
+        assertThat(lowered.getAchievedPercentReason()).isEqualTo("Đăng trễ 2 ngày");
+        Task raised = service.overrideAchievedPercent(business, t.getId(), new BigDecimal("75"), null);
+        assertThat(raised.getAchievedPercentReason()).isNull();
+    }
+
+    @Test
+    void overrideWithoutMeasurementNeedsReasonThroughService() {
+        var service = service(PaymentModel.TASK_WEIGHTED);
+        Task t = service.createTask(business, workspace.getId(), "A", null, deadline(), new BigDecimal("100"),
+                1000L, null);
+        done(t);
+        assertThatThrownBy(() -> service.overrideAchievedPercent(business, t.getId(), new BigDecimal("100"), null))
+                .hasMessageContaining("Chưa có số đo");
+        assertThat(t.getAchievedPercent()).isNull();
+    }
+
+    @Test
+    void overdueFromPendingTaskCanBeUpdatedAndReturnsToPending() {
+        var service = service(PaymentModel.TASK_WEIGHTED);
+        Task t = service.createTask(business, workspace.getId(), "A", null, now.minusSeconds(60),
+                new BigDecimal("50"), 1000L, null);
+        assertThat(t.markOverdueIfLate(now)).isTrue();
+
+        Task edited = service.updateTask(business, t.getId(), "A2", "mô tả", deadline(), new BigDecimal("40"),
+                2000L, null);
+        assertThat(edited.getStatus()).isEqualTo(TaskStatus.PENDING);
+        assertThat(edited.getTitle()).isEqualTo("A2");
+        assertThat(edited.getWeightPercent()).isEqualByComparingTo("40");
+        assertThat(edited.getKpiTargetViews()).isEqualTo(2000L);
+        assertThatThrownBy(() -> service.updateTask(otherBusiness, t.getId(), "X", null, deadline(),
+                new BigDecimal("40"), null, null)).isInstanceOf(OperationNotPermittedException.class);
+    }
+
+    @Test
+    void overdueFromPendingKeepsOverdueWhenDeadlineStillPast() {
+        var service = service(PaymentModel.TASK_WEIGHTED);
+        Task t = service.createTask(business, workspace.getId(), "A", null, now.minusSeconds(60),
+                new BigDecimal("50"));
+        t.markOverdueIfLate(now);
+        Task edited = service.updateTask(business, t.getId(), "A2", null, now.minusSeconds(1), new BigDecimal("50"),
+                null, null);
+        assertThat(edited.getStatus()).isEqualTo(TaskStatus.OVERDUE);
+        assertThat(edited.isNotStarted()).isTrue();
+    }
+
+    @Test
+    void overdueFromPendingTaskCanBeDeletedButNotFromInProgress() {
+        var service = service(PaymentModel.TASK_WEIGHTED);
+        Task neverStarted = service.createTask(business, workspace.getId(), "A", null, now.minusSeconds(60),
+                new BigDecimal("50"));
+        Task started = service.createTask(business, workspace.getId(), "B", null, now.minusSeconds(60),
+                new BigDecimal("50"));
+        started.start();
+        neverStarted.markOverdueIfLate(now);
+        started.markOverdueIfLate(now);
+
+        assertThatThrownBy(() -> service.deleteTask(koc, neverStarted.getId()))
+                .isInstanceOf(OperationNotPermittedException.class);
+        service.deleteTask(business, neverStarted.getId());
+        assertThat(tasks).extracting(Task::getId).doesNotContain(neverStarted.getId());
+
+        assertThatThrownBy(() -> service.deleteTask(business, started.getId())).hasMessageContaining("chưa bắt đầu");
+        assertThatThrownBy(() -> service.updateTask(business, started.getId(), "B2", null, deadline(),
+                new BigDecimal("50"), null, null)).hasMessageContaining("chưa bắt đầu");
+        assertThat(tasks).extracting(Task::getId).contains(started.getId());
+        assertThat(started.getTitle()).isEqualTo("B");
+    }
+
+    @Test
+    void overdueFromPendingCannotBeEditedAfterScoresFinalized() {
+        var service = service(PaymentModel.TASK_WEIGHTED);
+        Task done = service.createTask(business, workspace.getId(), "A", null, deadline(), new BigDecimal("100"));
+        done(done);
+        service.scoreTask(business, done.getId(), 8);
+        service.finalizeScores(business, workspace.getId());
+        Task late = Task.create(workspace.getId(), "B", null, now.minusSeconds(60), new BigDecimal("10"));
+        late.markOverdueIfLate(now);
+        tasks.add(late);
+        assertThatThrownBy(() -> service.deleteTask(business, late.getId())).hasMessageContaining("đã được chốt");
+        assertThat(tasks).contains(late);
     }
 
     // ------------------------------------------------------------------ fixtures
@@ -255,6 +353,10 @@ class TaskKpiServiceTest {
                         yield t;
                     }
                     case "findByWorkspaceId", "findByWorkspaceIdForUpdate" -> List.copyOf(tasks);
+                    case "delete" -> {
+                        tasks.removeIf(x -> x.getId().equals(args[0]));
+                        yield null;
+                    }
                     case "findById", "findByIdForUpdate" ->
                             tasks.stream().filter(t -> t.getId().equals(args[0])).findFirst();
                     default -> throw new UnsupportedOperationException(method.getName());
