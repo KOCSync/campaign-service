@@ -222,7 +222,7 @@ public class Task {
 
     /**
      * Số liệu thực tế tại mốc đăng + 7 ngày (content-service báo). Gọi lại thì ghi đè số liệu (idempotent).
-     * % đạt chỉ tự cập nhật khi Business chưa chỉnh tay.
+     * % đạt chỉ tự cập nhật khi Business chưa chỉnh tay, hoặc đã chỉnh tay không lý do mà giờ thấp hơn số đo mới.
      */
     public void recordKpiResult(long views, long likes, Instant measuredAt) {
         if (!hasKpi()) {
@@ -234,8 +234,14 @@ public class Task {
         this.kpiActualViews = views;
         this.kpiActualLikes = likes;
         this.kpiMeasuredAt = Objects.requireNonNull(measuredAt, "measuredAt");
-        if (!achievedPercentOverridden) {
-            this.achievedPercent = computeAchievedPercent(kpiTargetViews, kpiTargetLikes, views, likes);
+        BigDecimal computed = computeAchievedPercent(kpiTargetViews, kpiTargetLikes, views, likes);
+        // Đã chỉnh tay không kèm lý do (lúc đó ≥ số đo) mà số đo mới cao hơn → chỉnh tay đó thành "hạ thấp không lý do":
+        // bỏ chỉnh tay, về % theo số đo (KOC không bị trả thấp hơn số đo khi Business chưa giải thích).
+        boolean overrideNowBelowWithoutReason = achievedPercentOverridden && achievedPercentReason == null
+                && achievedPercent != null && achievedPercent.compareTo(computed) < 0;
+        if (!achievedPercentOverridden || overrideNowBelowWithoutReason) {
+            this.achievedPercent = computed;
+            this.achievedPercentOverridden = false;
             this.achievedPercentReason = null; // % theo số đo, không còn là 0% hệ thống tự gán
         }
     }

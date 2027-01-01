@@ -188,6 +188,30 @@ class TaskAchievedPercentReasonTest {
     }
 
     @Test
+    void overrideWithoutReasonIsDroppedWhenNewMeasurementIsHigher() {
+        Task t = done();
+        t.recordKpiResult(400, 0, MEASURED); // 40%
+        t.overrideAchievedPercent(new BigDecimal("50"), null); // ≥ số đo → không cần lý do
+        t.recordKpiResult(900, 0, MEASURED.plusSeconds(60)); // số đo mới 90% > 50% chỉnh tay không lý do
+        assertThat(t.getAchievedPercent()).isEqualByComparingTo("90");
+        assertThat(t.isAchievedPercentOverridden()).isFalse();
+        assertThat(t.getAchievedPercentReason()).isNull();
+    }
+
+    @Test
+    void overrideWithoutReasonStaysWhenNewMeasurementIsLowerOrEqual() {
+        Task t = done();
+        t.recordKpiResult(400, 0, MEASURED);
+        t.overrideAchievedPercent(new BigDecimal("50"), null);
+        t.recordKpiResult(500, 0, MEASURED.plusSeconds(60)); // bằng
+        assertThat(t.getAchievedPercent()).isEqualByComparingTo("50");
+        assertThat(t.isAchievedPercentOverridden()).isTrue();
+        t.recordKpiResult(300, 0, MEASURED.plusSeconds(120)); // thấp hơn
+        assertThat(t.getAchievedPercent()).isEqualByComparingTo("50");
+        assertThat(t.isAchievedPercentOverridden()).isTrue();
+    }
+
+    @Test
     void changingTargetsClearsReason() {
         Task t = Task.restore(UUID.randomUUID(), UUID.randomUUID(), "V", null, null, TaskStatus.PENDING,
                 BigDecimal.TEN, null,

@@ -112,7 +112,7 @@ public final class Dtos {
      */
     public record AchievedPercentRequest(@NotNull @DecimalMin("0") @DecimalMax("100")
                                          @Digits(integer = 3, fraction = 2) BigDecimal achievedPercent,
-                                         @Size(max = 2000, message = "reason: lý do quá dài (tối đa 500 ký tự)")
+                                         @Size(max = 2000, message = "reason: lý do quá dài")
                                          String reason) {
     }
 

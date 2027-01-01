@@ -205,7 +205,7 @@ class TaskKpiTest {
     void restoreKeepsKpiState() {
         Task t = Task.restore(UUID.randomUUID(), UUID.randomUUID(), "V", null, null, TaskStatus.DONE,
                 BigDecimal.TEN, null,
-                new Task.Kpi(1000L, 50L, 900L, 60L, MEASURED, new BigDecimal("95.00"), true), null);
+                new Task.Kpi(1000L, 50L, 900L, 60L, MEASURED, new BigDecimal("95.00"), true, "Lý do cũ"), null);
         assertThat(t.hasKpi()).isTrue();
         assertThat(t.getKpiActualLikes()).isEqualTo(60L);
         assertThat(t.getAchievedPercent()).isEqualByComparingTo("95");
