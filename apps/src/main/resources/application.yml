@@ -11,6 +11,10 @@ spring:
   jackson:
     mapper:
       accept-case-insensitive-enums: true
+    deserialization:
+      # 7.5 vào field số nguyên → 400 thay vì cắt thành 7; enum gửi dạng số thứ tự → 400.
+      accept-float-as-int: false
+      fail-on-numbers-for-enums: true
   jpa:
     open-in-view: false
     hibernate:

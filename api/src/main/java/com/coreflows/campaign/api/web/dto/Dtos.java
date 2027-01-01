@@ -71,14 +71,16 @@ public final class Dtos {
     public record ContentFormatsRequest(@NotNull List<@NotBlank @Size(max = 50) String> formats) {
     }
 
-    public record KpiItem(@NotBlank @Size(max = 100) String kpiName, BigDecimal targetValue) {
+    public record KpiItem(@NotBlank @Size(max = 100) String kpiName,
+                          @DecimalMin("0") @Digits(integer = 36, fraction = 2) BigDecimal targetValue) {
     }
 
     public record KpisRequest(@NotNull List<@Valid KpiItem> kpis) {
     }
 
     public record MilestoneItem(@NotBlank @Size(max = 255) String name, LocalDate dueDate,
-                                @DecimalMin(value = "0", inclusive = false) @DecimalMax("100") BigDecimal weightPercent) {
+                                @DecimalMin(value = "0", inclusive = false) @DecimalMax("100")
+                                @Digits(integer = 3, fraction = 2) BigDecimal weightPercent) {
     }
 
     public record MilestonesRequest(@NotNull List<@Valid MilestoneItem> milestones) {
