@@ -52,12 +52,9 @@ public class Workspace {
 
     /**
      * Mô hình task_weighted: chốt tỷ lệ % và điểm các task (Business bấm "Chốt điểm" hoặc khi tạo lệnh chi).
-     * Chạy lại không đổi thời điểm chốt.
+     * Chạy lại không đổi thời điểm chốt. Workspace đã huỷ (campaign huỷ) vẫn chốt được để trả phần task KOC đã làm.
      */
     public void finalizeScores(Instant now) {
-        if (status == WorkspaceStatus.CANCELLED) {
-            throw new DomainRuleViolationException("Workspace đã huỷ");
-        }
         if (scoresFinalizedAt == null) {
             scoresFinalizedAt = Objects.requireNonNull(now, "now");
         }
@@ -72,6 +69,16 @@ public class Workspace {
         if (status == WorkspaceStatus.CANCELLED) {
             throw new DomainRuleViolationException("Workspace đã huỷ");
         }
+        if (scoresFinalizedAt != null) {
+            throw new DomainRuleViolationException("Điểm và tỷ lệ task đã được chốt, không sửa được nữa");
+        }
+    }
+
+    /**
+     * Còn chấm điểm / chỉnh % KPI được: chỉ cần chưa chốt. Workspace đã huỷ vẫn chấm được task DONE (cần để chốt
+     * và trả phần KOC đã làm); các thao tác khác trên workspace huỷ dùng {@link #requireScoresOpen()} / requireActive.
+     */
+    public void requireScoringOpen() {
         if (scoresFinalizedAt != null) {
             throw new DomainRuleViolationException("Điểm và tỷ lệ task đã được chốt, không sửa được nữa");
         }

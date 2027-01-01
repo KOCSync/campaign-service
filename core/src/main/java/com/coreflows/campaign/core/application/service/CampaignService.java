@@ -6,6 +6,7 @@ import com.coreflows.campaign.core.application.port.in.PageQuery;
 import com.coreflows.campaign.core.application.port.in.PageResult;
 import com.coreflows.campaign.core.application.port.out.Repositories.CampaignRepositoryPort;
 import com.coreflows.campaign.core.application.port.out.Repositories.InvitationRepositoryPort;
+import com.coreflows.campaign.core.application.port.out.Repositories.TaskRepositoryPort;
 import com.coreflows.campaign.core.application.port.out.Repositories.WorkspaceRepositoryPort;
 import com.coreflows.campaign.core.application.port.out.OnboardingPorts.BusinessReviewPort;
 import com.coreflows.campaign.core.application.port.out.TransactionPort;
@@ -20,6 +21,7 @@ import com.coreflows.campaign.core.domain.model.CampaignDetails;
 import com.coreflows.campaign.core.domain.model.CampaignStatus;
 import com.coreflows.campaign.core.domain.model.Invitation;
 import com.coreflows.campaign.core.domain.model.InvitationStatus;
+import com.coreflows.campaign.core.domain.model.TaskStatus;
 import com.coreflows.campaign.core.domain.model.UserRole;
 import com.coreflows.campaign.core.domain.model.Workspace;
 import com.coreflows.campaign.core.domain.model.CampaignCodeGenerator;
@@ -43,6 +45,8 @@ public class CampaignService implements CampaignUseCase {
     private final WorkspaceRepositoryPort workspaces;
     private final TransactionPort tx;
     private final Clock clock;
+    /** Đếm task chờ duyệt khi kết thúc campaign; null (constructor cũ, test) thì bỏ qua kiểm tra. */
+    private TaskRepositoryPort tasks;
 
     public CampaignService(CampaignRepositoryPort campaigns, InvitationRepositoryPort invitations,
                            WorkspaceRepositoryPort workspaces, TransactionPort tx, Clock clock) {
@@ -58,6 +62,13 @@ public class CampaignService implements CampaignUseCase {
         this.workspaces = workspaces;
         this.tx = tx;
         this.clock = clock;
+    }
+
+    public CampaignService(CampaignRepositoryPort campaigns, InvitationRepositoryPort invitations,
+                           WorkspaceRepositoryPort workspaces, TransactionPort tx, Clock clock,
+                           BusinessReviewPort businessReview, TaskRepositoryPort tasks) {
+        this(campaigns, invitations, workspaces, tx, clock, businessReview);
+        this.tasks = tasks;
     }
 
     @Override
@@ -223,17 +234,41 @@ public class CampaignService implements CampaignUseCase {
         return tx.inTransaction(() -> {
             Campaign campaign = loadForUpdate(campaignId);
             Access.requireOwner(actor, campaign);
+            // Khoá từng workspace (KOC nộp bài cũng khoá workspace) rồi mới đếm task chờ duyệt.
+            List<Workspace> list = workspaces.findByCampaignId(campaignId).stream()
+                    .map(w -> workspaces.findByIdForUpdate(w.getId()).orElse(w))
+                    .toList();
             if (cancelled) {
                 campaign.cancel();
             } else {
+                if (campaign.getStatus() == CampaignStatus.ACTIVE) { // sai trạng thái thì để complete() báo lỗi gốc
+                    requireNoSubmittedTasks(list);
+                }
                 campaign.complete();
             }
-            for (Workspace workspace : workspaces.findByCampaignId(campaignId)) {
+            for (Workspace workspace : list) {
                 workspace.close(cancelled);
                 workspaces.save(workspace);
             }
             return campaigns.save(campaign);
         });
+    }
+
+    /**
+     * Không kết thúc campaign khi còn task KOC đã nộp chờ duyệt (ở bất kỳ workspace nào): Business phải duyệt hoặc yêu
+     * cầu sửa trước, nếu không task kẹt SUBMITTED mãi trên workspace đã đóng và KOC mất phần đã làm.
+     */
+    private void requireNoSubmittedTasks(List<Workspace> list) {
+        if (tasks == null || list.isEmpty()) {
+            return;
+        }
+        long submitted = tasks.findByWorkspaceIds(list.stream().map(Workspace::getId).toList()).stream()
+                .filter(t -> t.getStatus() == TaskStatus.SUBMITTED)
+                .count();
+        if (submitted > 0) {
+            throw new DomainRuleViolationException("Còn " + submitted
+                    + " nhiệm vụ đã nộp chờ duyệt — duyệt hoặc yêu cầu sửa trước khi kết thúc");
+        }
     }
 
     private Campaign mutate(Actor actor, UUID campaignId, Consumer<Campaign> change) {

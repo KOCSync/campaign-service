@@ -286,6 +286,7 @@ class CampaignRecruitmentEdgeCaseTest {
     private WorkspaceRepositoryPort workspaceRepo() {
         return proxy(WorkspaceRepositoryPort.class, (name, args) -> switch (name) {
             case "findByCampaignId" -> List.copyOf(workspaces);
+            case "findByIdForUpdate" -> workspaces.stream().filter(w -> w.getId().equals(args[0])).findFirst();
             case "existsConfirmedAgreementForCampaign" -> confirmedAgreement;
             case "save" -> {
                 Workspace ws = (Workspace) args[0];

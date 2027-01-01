@@ -1,0 +1,532 @@
+package com.coreflows.campaign.core.application.service;
+
+import com.coreflows.campaign.core.application.port.in.Actor;
+import com.coreflows.campaign.core.application.port.in.CollaborationUseCase.TaskAction;
+import com.coreflows.campaign.core.application.port.out.OnboardingPorts.BusinessReviewPort;
+import com.coreflows.campaign.core.application.port.out.Repositories.CampaignRepositoryPort;
+import com.coreflows.campaign.core.application.port.out.Repositories.InvitationRepositoryPort;
+import com.coreflows.campaign.core.application.port.out.Repositories.TaskRepositoryPort;
+import com.coreflows.campaign.core.application.port.out.Repositories.WorkspaceRepositoryPort;
+import com.coreflows.campaign.core.application.port.out.TransactionPort;
+import com.coreflows.campaign.core.domain.exception.ConflictException;
+import com.coreflows.campaign.core.domain.exception.DomainRuleViolationException;
+import com.coreflows.campaign.core.domain.model.*;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+
+import java.lang.reflect.Proxy;
+import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.function.Supplier;
+
+import static org.assertj.core.api.Assertions.*;
+
+/**
+ * Luật kết thúc campaign:
+ * (4) campaign huỷ vẫn chấm / chốt điểm được task DONE trên workspace huỷ, thao tác khác vẫn chặn;
+ * (5) không kết thúc (complete) khi còn task SUBMITTED ở bất kỳ workspace nào — cancel không bị chặn;
+ * (6) task KPI DONE không bao giờ có số đo: campaign đã kết thúc thì chốt điểm tính 0% (không phải chỉnh tay).
+ */
+class CampaignEndRulesTest {
+
+    private final Instant now = Instant.parse("2027-01-01T00:00:00Z");
+    private final Instant measured = Instant.parse("2027-01-08T00:00:00Z");
+    private final UUID businessId = UUID.randomUUID();
+    private final Actor business = new Actor(UUID.randomUUID(), UserRole.BUSINESS, businessId, null);
+
+    private Campaign campaign;
+    private final List<Invitation> invitations = new ArrayList<>();
+    private final List<Workspace> workspaces = new ArrayList<>();
+    private final List<Task> tasks = new ArrayList<>();
+    private final Map<UUID, Integer> workspaceLocks = new HashMap<>();
+    private int taskSaves;
+
+    private Workspace ws;
+
+    @BeforeEach
+    void setUp() {
+        campaign = campaign(CampaignStatus.ACTIVE, PaymentModel.TASK_WEIGHTED, 3);
+        ws = workspace();
+    }
+
+    // ================================================================ (4) campaign huỷ
+
+    @Test
+    void cancelledCampaignFinalizesDoneTasksOnCancelledWorkspace() {
+        Task scored = task(ws, "60", null);
+        Task pending = task(ws, "40", null);
+        done(scored);
+        scored.score(8);
+        cancel();
+
+        var view = collab().finalizeScores(business, ws.getId());
+
+        assertThat(view.workspace().getStatus()).isEqualTo(WorkspaceStatus.CANCELLED);
+        assertThat(view.workspace().isScoresFinalized()).isTrue();
+        assertThat(pending.getStatus()).isEqualTo(TaskStatus.PENDING); // task chưa xong tính 0%, không đổi trạng thái
+    }
+
+    @Test
+    void cancelledWorkspaceStillAllowsScoringAndKpiOverrideOfDoneTasks() {
+        Task plain = task(ws, "50", null);
+        Task kpi = task(ws, "50", 1000L);
+        done(plain);
+        done(kpi);
+        cancel();
+        var service = collab();
+
+        assertThat(service.scoreTask(business, plain.getId(), 9).getScore()).isEqualTo(9);
+        assertThat(service.scoreTask(business, plain.getId(), 6).getScore()).isEqualTo(6); // chấm lại tới khi chốt
+        assertThat(service.overrideAchievedPercent(business, kpi.getId(), new BigDecimal("70")).getAchievedPercent())
+                .isEqualByComparingTo("70");
+        assertThat(service.finalizeScores(business, ws.getId()).workspace().isScoresFinalized()).isTrue();
+        assertThat(kpi.isAchievedPercentOverridden()).isTrue();
+    }
+
+    @Test
+    void cancelledWorkspaceRejectsScoringTaskNotDone() {
+        Task t = task(ws, "100", null);
+        t.start();
+        cancel();
+        assertThatThrownBy(() -> collab().scoreTask(business, t.getId(), 5))
+                .isInstanceOf(DomainRuleViolationException.class)
+                .hasMessage("Chỉ chấm điểm được task đã hoàn thành");
+    }
+
+    @Test
+    void cancelledCampaignWithoutDoneTaskStillFinalizesAtZero() {
+        Task a = task(ws, "70", null);
+        Task b = task(ws, "30", 500L);
+        a.start();
+        cancel();
+        assertThat(collab().finalizeScores(business, ws.getId()).workspace().isScoresFinalized()).isTrue();
+        assertThat(a.getScore()).isNull();
+        assertThat(b.getAchievedPercent()).isNull(); // chưa DONE → không gán 0%, payment tính 0
+    }
+
+    @Test
+    void cancelledWorkspaceWithoutTasksCannotFinalize() {
+        cancel();
+        assertThatThrownBy(() -> collab().finalizeScores(business, ws.getId()))
+                .isInstanceOf(DomainRuleViolationException.class)
+                .hasMessage("KOC chưa có nhiệm vụ nào");
+        assertThat(ws.isScoresFinalized()).isFalse();
+    }
+
+    @Test
+    void finalizeTwiceOnCancelledWorkspaceKeepsFirstTimestamp() {
+        Task t = task(ws, "100", null);
+        done(t);
+        t.score(10);
+        cancel();
+        var service = collab();
+        Instant first = service.finalizeScores(business, ws.getId()).workspace().getScoresFinalizedAt();
+        Instant second = service.finalizeScores(business, ws.getId()).workspace().getScoresFinalizedAt();
+        assertThat(first).isEqualTo(now).isEqualTo(second);
+        // Đã chốt thì không chấm lại nữa, kể cả workspace huỷ.
+        assertThatThrownBy(() -> service.scoreTask(business, t.getId(), 3)).hasMessageContaining("đã được chốt");
+        assertThatThrownBy(() -> service.overrideAchievedPercent(business, t.getId(), BigDecimal.ONE))
+                .hasMessageContaining("đã được chốt");
+        assertThat(t.getScore()).isEqualTo(10);
+    }
+
+    @Test
+    void cancelledWorkspaceStillBlocksUnscoredDoneTaskAndWrongWeightTotal() {
+        Task t = task(ws, "60", null);
+        done(t);
+        cancel();
+        var service = collab();
+        assertThatThrownBy(() -> service.finalizeScores(business, ws.getId()))
+                .hasMessage("Còn 1 nhiệm vụ chưa chấm điểm");
+        service.scoreTask(business, t.getId(), 5);
+        assertThatThrownBy(() -> service.finalizeScores(business, ws.getId()))
+                .hasMessage("Tổng tỷ lệ các nhiệm vụ phải đúng 100% (hiện tại 60%)");
+        assertThat(ws.isScoresFinalized()).isFalse();
+    }
+
+    @Test
+    void cancelledWorkspaceStillBlocksOtherOperations() {
+        Task pending = task(ws, "50", null);
+        Task submitted = task(ws, "50", 1000L);
+        submitted.start();
+        submitted.submit();
+        cancel();
+        var service = collab();
+
+        assertThatThrownBy(() -> service.createTask(business, ws.getId(), "X", null, deadline(), BigDecimal.ONE,
+                null, null)).isInstanceOf(DomainRuleViolationException.class);
+        assertThatThrownBy(() -> service.updateTask(business, pending.getId(), "X", null, deadline(),
+                new BigDecimal("50"), null, null)).isInstanceOf(DomainRuleViolationException.class);
+        assertThatThrownBy(() -> service.deleteTask(business, pending.getId()))
+                .isInstanceOf(DomainRuleViolationException.class);
+        assertThatThrownBy(() -> service.changeTaskWeight(business, pending.getId(), new BigDecimal("40")))
+                .hasMessage("Workspace đã huỷ");
+        assertThatThrownBy(() -> service.changeTaskStatus(business, submitted.getId(), TaskAction.COMPLETE))
+                .isInstanceOf(DomainRuleViolationException.class);
+        assertThatThrownBy(() -> service.recordKpiResult(submitted.getId(), 1000, 0, measured))
+                .isInstanceOf(ConflictException.class);
+        assertThat(tasks).hasSize(2);
+        assertThat(pending.getWeightPercent()).isEqualByComparingTo("50");
+        assertThat(submitted.getStatus()).isEqualTo(TaskStatus.SUBMITTED);
+    }
+
+    @Test
+    void fixedPriceCancelledCampaignFinalizesToo() {
+        campaign = campaign(CampaignStatus.ACTIVE, PaymentModel.FIXED, 3);
+        Task done = task(ws, "40", null);
+        task(ws, "60", null);
+        done(done);
+        cancel();
+        assertThat(collab().finalizeScores(business, ws.getId()).workspace().isScoresFinalized()).isTrue();
+    }
+
+    @Test
+    void cancelThroughCampaignServiceThenFinalize() {
+        campaign = campaign(CampaignStatus.READY_TO_RECRUIT, PaymentModel.TASK_WEIGHTED, 3);
+        invitation(InvitationStatus.ACCEPTED);
+        Task t = task(ws, "100", null);
+        done(t);
+        campaigns().cancel(business, campaign.getId());
+        assertThat(ws.getStatus()).isEqualTo(WorkspaceStatus.CANCELLED);
+        var service = collab();
+        service.scoreTask(business, t.getId(), 7);
+        assertThat(service.finalizeScores(business, ws.getId()).workspace().isScoresFinalized()).isTrue();
+    }
+
+    // ================================================================ (5) complete khi còn task SUBMITTED
+
+    @Test
+    void completeBlockedWhileTasksSubmittedAcrossWorkspaces() {
+        Workspace other = workspace();
+        submittedTask(ws);
+        submittedTask(other);
+        Task done = task(other, "10", null);
+        done(done);
+
+        assertThatThrownBy(() -> campaigns().complete(business, campaign.getId()))
+                .isInstanceOf(DomainRuleViolationException.class)
+                .hasMessage("Còn 2 nhiệm vụ đã nộp chờ duyệt — duyệt hoặc yêu cầu sửa trước khi kết thúc");
+        assertThat(campaign.getStatus()).isEqualTo(CampaignStatus.ACTIVE);
+        assertThat(workspaces).extracting(Workspace::getStatus).containsOnly(WorkspaceStatus.ACTIVE);
+    }
+
+    @Test
+    void completeSucceedsOnceSubmittedTasksAreReviewed() {
+        Task s = submittedTask(ws);
+        var service = campaigns();
+        assertThatThrownBy(() -> service.complete(business, campaign.getId()))
+                .hasMessageStartingWith("Còn 1 nhiệm vụ đã nộp chờ duyệt");
+        s.requestRevision(now); // Business yêu cầu sửa → IN_PROGRESS, không còn chờ duyệt
+        assertThat(service.complete(business, campaign.getId()).getStatus()).isEqualTo(CampaignStatus.COMPLETED);
+        assertThat(ws.getStatus()).isEqualTo(WorkspaceStatus.CLOSED);
+        assertThat(workspaceLocks).containsEntry(ws.getId(), 2); // mỗi lần complete đều khoá workspace trước khi đếm
+    }
+
+    @Test
+    void completeIgnoresTasksInOtherStatuses() {
+        task(ws, "10", null);                         // PENDING
+        task(ws, "10", null).start();                 // IN_PROGRESS
+        done(task(ws, "10", null));                   // DONE
+        Task late = task(ws, "10", null);
+        late.markOverdueIfLate(deadline().plusSeconds(1)); // OVERDUE
+        assertThat(late.getStatus()).isEqualTo(TaskStatus.OVERDUE);
+        assertThat(campaigns().complete(business, campaign.getId()).getStatus()).isEqualTo(CampaignStatus.COMPLETED);
+    }
+
+    @Test
+    void completeWithoutWorkspacesOrTasks() {
+        workspaces.clear();
+        assertThat(campaigns().complete(business, campaign.getId()).getStatus()).isEqualTo(CampaignStatus.COMPLETED);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = WorkspaceStatus.class, names = {"CLOSED", "CANCELLED"})
+    void submittedTaskOnAlreadyClosedWorkspaceStillBlocksComplete(WorkspaceStatus status) {
+        Workspace closed = workspace();
+        submittedTask(closed);
+        closed.close(status == WorkspaceStatus.CANCELLED);
+        assertThatThrownBy(() -> campaigns().complete(business, campaign.getId()))
+                .hasMessageStartingWith("Còn 1 nhiệm vụ đã nộp chờ duyệt");
+        assertThat(campaign.getStatus()).isEqualTo(CampaignStatus.ACTIVE);
+    }
+
+    @Test
+    void cancelIsNotBlockedBySubmittedTasks() {
+        campaign = campaign(CampaignStatus.READY_TO_RECRUIT, PaymentModel.TASK_WEIGHTED, 3);
+        submittedTask(ws);
+        assertThat(campaigns().cancel(business, campaign.getId()).getStatus()).isEqualTo(CampaignStatus.CANCELLED);
+        assertThat(ws.getStatus()).isEqualTo(WorkspaceStatus.CANCELLED);
+    }
+
+    @Test
+    void completeNonActiveCampaignKeepsOriginalError() {
+        campaign = campaign(CampaignStatus.READY_TO_RECRUIT, PaymentModel.TASK_WEIGHTED, 3);
+        assertThatThrownBy(() -> campaigns().complete(business, campaign.getId()))
+                .isInstanceOf(DomainRuleViolationException.class)
+                .hasMessageNotContaining("chờ duyệt");
+    }
+
+    @Test
+    void submitAfterCompleteIsRejectedBecauseWorkspaceClosed() {
+        Task t = task(ws, "100", null);
+        t.start();
+        campaigns().complete(business, campaign.getId());
+        Actor koc = new Actor(UUID.randomUUID(), UserRole.KOC, null, invitations.get(0).getKocId());
+        assertThatThrownBy(() -> collab().changeTaskStatus(koc, t.getId(), TaskAction.SUBMIT))
+                .isInstanceOf(DomainRuleViolationException.class);
+        assertThat(t.getStatus()).isEqualTo(TaskStatus.IN_PROGRESS);
+        assertThat(workspaceLocks.get(ws.getId())).isEqualTo(2); // complete + submit đều khoá workspace
+    }
+
+    // ================================================================ (6) KPI không bao giờ có số đo
+
+    @ParameterizedTest
+    @EnumSource(value = CampaignStatus.class, names = {"COMPLETED", "CANCELLED"})
+    void endedCampaignFinalizesUnmeasuredKpiAtZero(CampaignStatus ended) {
+        Task unmeasured = task(ws, "50", 1000L);
+        Task measuredTask = task(ws, "30", 1000L);
+        Task plain = task(ws, "20", null);
+        done(unmeasured);
+        done(measuredTask);
+        done(plain);
+        collab().recordKpiResult(measuredTask.getId(), 400, 0, measured);
+        plain.score(10);
+        end(ended);
+        int before = taskSaves;
+
+        assertThat(collab().finalizeScores(business, ws.getId()).workspace().isScoresFinalized()).isTrue();
+
+        assertThat(unmeasured.getAchievedPercent()).isEqualByComparingTo("0");
+        assertThat(unmeasured.isAchievedPercentOverridden()).isFalse();
+        assertThat(measuredTask.getAchievedPercent()).isEqualByComparingTo("40");
+        assertThat(taskSaves - before).isEqualTo(1); // chỉ lưu task được gán 0%
+    }
+
+    @Test
+    void endedCampaignKeepsManualOverride() {
+        Task kpi = task(ws, "100", 1000L);
+        done(kpi);
+        collab().overrideAchievedPercent(business, kpi.getId(), new BigDecimal("55"));
+        end(CampaignStatus.COMPLETED);
+        collab().finalizeScores(business, ws.getId());
+        assertThat(kpi.getAchievedPercent()).isEqualByComparingTo("55");
+        assertThat(kpi.isAchievedPercentOverridden()).isTrue();
+    }
+
+    @Test
+    void activeCampaignStillBlocksUnmeasuredKpi() {
+        Task kpi = task(ws, "100", 1000L);
+        done(kpi);
+        assertThatThrownBy(() -> collab().finalizeScores(business, ws.getId()))
+                .hasMessage("Còn 1 nhiệm vụ chưa có % KPI");
+        assertThat(kpi.getAchievedPercent()).isNull();
+        assertThat(ws.isScoresFinalized()).isFalse();
+    }
+
+    @Test
+    void endedCampaignDoesNotZeroKpiWhenFinalizeFails() {
+        Task kpi = task(ws, "50", 1000L);
+        Task plain = task(ws, "40", null);
+        done(kpi);
+        done(plain);
+        end(CampaignStatus.COMPLETED);
+        var service = collab();
+        // Task thường chưa chấm vẫn chặn → không gán 0% cho task KPI.
+        assertThatThrownBy(() -> service.finalizeScores(business, ws.getId()))
+                .hasMessage("Còn 1 nhiệm vụ chưa chấm điểm");
+        assertThat(kpi.getAchievedPercent()).isNull();
+        service.scoreTask(business, plain.getId(), 8);
+        // Tổng tỷ lệ 90% → vẫn chặn, vẫn chưa gán.
+        assertThatThrownBy(() -> service.finalizeScores(business, ws.getId()))
+                .hasMessageContaining("phải đúng 100%");
+        assertThat(kpi.getAchievedPercent()).isNull();
+    }
+
+    @Test
+    void zeroedKpiCannotBeChangedAfterFinalize() {
+        Task kpi = task(ws, "100", 500L);
+        done(kpi);
+        end(CampaignStatus.CANCELLED);
+        var service = collab();
+        service.finalizeScores(business, ws.getId());
+        assertThatThrownBy(() -> service.overrideAchievedPercent(business, kpi.getId(), BigDecimal.TEN))
+                .hasMessageContaining("đã được chốt");
+        assertThat(kpi.getAchievedPercent()).isEqualByComparingTo("0");
+    }
+
+    @Test
+    void settleUnmeasuredKpiOnlyTouchesDoneKpiTaskWithoutPercent() {
+        Task notDone = Task.create(ws.getId(), "A", null, deadline(), BigDecimal.TEN, 100L, null);
+        notDone.start();
+        assertThat(notDone.settleUnmeasuredKpi()).isFalse();
+        assertThat(notDone.getAchievedPercent()).isNull();
+
+        Task plain = Task.create(ws.getId(), "B", null, deadline(), BigDecimal.TEN, null, null);
+        done(plain);
+        assertThat(plain.settleUnmeasuredKpi()).isFalse();
+        assertThat(plain.getAchievedPercent()).isNull();
+
+        Task measuredTask = Task.create(ws.getId(), "C", null, deadline(), BigDecimal.TEN, 100L, null);
+        done(measuredTask);
+        measuredTask.recordKpiResult(50, 0, measured);
+        assertThat(measuredTask.settleUnmeasuredKpi()).isFalse();
+        assertThat(measuredTask.getAchievedPercent()).isEqualByComparingTo("50");
+
+        Task empty = Task.create(ws.getId(), "D", null, deadline(), BigDecimal.TEN, null, 10L);
+        done(empty);
+        assertThat(empty.settleUnmeasuredKpi()).isTrue();
+        assertThat(empty.getAchievedPercent()).isEqualByComparingTo("0");
+        assertThat(empty.getAchievedPercent().scale()).isEqualTo(2);
+        assertThat(empty.settleUnmeasuredKpi()).isFalse(); // gọi lại không đổi
+    }
+
+    // ================================================================ fixtures
+
+    private Campaign campaign(CampaignStatus status, PaymentModel model, Integer kocQty) {
+        return Campaign.restore(campaign == null ? UUID.randomUUID() : campaign.getId(), "CPNTEST", businessId,
+                new CampaignDetails("C", "PR", new BigDecimal("1000000"), kocQty, model,
+                        LocalDate.of(2026, 12, 1), LocalDate.of(2027, 2, 1), List.of("tiktok")),
+                status, null, List.of(), List.of(), List.of(), null);
+    }
+
+    private void end(CampaignStatus status) {
+        campaign = campaign(status, campaign.getDetails().paymentModel(), 3);
+        workspaces.forEach(w -> w.close(status == CampaignStatus.CANCELLED));
+    }
+
+    private void cancel() {
+        end(CampaignStatus.CANCELLED);
+    }
+
+    private Invitation invitation(InvitationStatus status) {
+        Invitation inv = Invitation.restore(UUID.randomUUID(), campaign.getId(), UUID.randomUUID(), 1_000_000, status,
+                now, now.plusSeconds(3600), now, null);
+        invitations.add(inv);
+        return inv;
+    }
+
+    /** Workspace đã xác nhận điều khoản, gắn với 1 lời mời ACCEPTED. */
+    private Workspace workspace() {
+        Invitation inv = Invitation.restore(UUID.randomUUID(), campaign.getId(), UUID.randomUUID(), 1_000_000,
+                InvitationStatus.ACCEPTED, now, now.plusSeconds(3600), now, null);
+        invitations.add(inv);
+        Workspace w = Workspace.openFor(inv.getId());
+        w.confirmAgreement(now);
+        workspaces.add(w);
+        return w;
+    }
+
+    private Task task(Workspace w, String weight, Long kpiViews) {
+        Task t = Task.create(w.getId(), "T" + tasks.size(), null, deadline(), new BigDecimal(weight), kpiViews, null);
+        tasks.add(t);
+        return t;
+    }
+
+    private Task submittedTask(Workspace w) {
+        Task t = task(w, "10", null);
+        t.start();
+        t.submit();
+        return t;
+    }
+
+    private Instant deadline() {
+        return now.plusSeconds(86_400);
+    }
+
+    private static void done(Task task) {
+        task.start();
+        task.submit();
+        task.complete();
+    }
+
+    private CollaborationService collab() {
+        return new CollaborationService(campaignRepo(), invitationRepo(), workspaceRepo(), taskRepo(), null, tx(),
+                null, null, Clock.fixed(now, ZoneOffset.UTC));
+    }
+
+    private CampaignService campaigns() {
+        return new CampaignService(campaignRepo(), invitationRepo(), workspaceRepo(), tx(),
+                Clock.fixed(now, ZoneOffset.UTC), BusinessReviewPort.ALLOW_ALL, taskRepo());
+    }
+
+    private CampaignRepositoryPort campaignRepo() {
+        return proxy(CampaignRepositoryPort.class, (name, args) -> switch (name) {
+            case "findById", "findByIdForUpdate" -> Optional.of(campaign);
+            case "save" -> {
+                campaign = (Campaign) args[0];
+                yield campaign;
+            }
+            default -> throw new UnsupportedOperationException(name);
+        });
+    }
+
+    private InvitationRepositoryPort invitationRepo() {
+        return proxy(InvitationRepositoryPort.class, (name, args) -> switch (name) {
+            case "findById" -> invitations.stream().filter(i -> i.getId().equals(args[0])).findFirst();
+            case "findByCampaignId" -> List.copyOf(invitations);
+            case "countByCampaignIdAndStatus" -> invitations.stream().filter(i -> i.getStatus() == args[1]).count();
+            case "save" -> args[0];
+            default -> throw new UnsupportedOperationException(name);
+        });
+    }
+
+    private WorkspaceRepositoryPort workspaceRepo() {
+        return proxy(WorkspaceRepositoryPort.class, (name, args) -> switch (name) {
+            case "findById" -> workspaces.stream().filter(w -> w.getId().equals(args[0])).findFirst();
+            case "findByIdForUpdate" -> {
+                workspaceLocks.merge((UUID) args[0], 1, Integer::sum);
+                yield workspaces.stream().filter(w -> w.getId().equals(args[0])).findFirst();
+            }
+            case "findByCampaignId" -> List.copyOf(workspaces);
+            case "save" -> args[0];
+            default -> throw new UnsupportedOperationException(name);
+        });
+    }
+
+    private TaskRepositoryPort taskRepo() {
+        return proxy(TaskRepositoryPort.class, (name, args) -> switch (name) {
+            case "findById", "findByIdForUpdate" -> tasks.stream().filter(t -> t.getId().equals(args[0])).findFirst();
+            case "findByWorkspaceId" -> tasks.stream().filter(t -> t.getWorkspaceId().equals(args[0])).toList();
+            case "findByWorkspaceIds" -> {
+                @SuppressWarnings("unchecked")
+                List<UUID> ids = (List<UUID>) args[0];
+                yield tasks.stream().filter(t -> ids.contains(t.getWorkspaceId())).toList();
+            }
+            case "save" -> {
+                taskSaves++;
+                Task t = (Task) args[0];
+                if (!tasks.contains(t)) tasks.add(t);
+                yield t;
+            }
+            case "delete" -> {
+                tasks.removeIf(t -> t.getId().equals(args[0]));
+                yield null;
+            }
+            default -> throw new UnsupportedOperationException(name);
+        });
+    }
+
+    private static TransactionPort tx() {
+        return new TransactionPort() {
+            @Override public <T> T inTransaction(Supplier<T> action) { return action.get(); }
+        };
+    }
+
+    private interface Call { Object invoke(String name, Object[] args); }
+
+    private static <T> T proxy(Class<T> type, Call call) {
+        return type.cast(Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[]{type},
+                (proxy, method, args) -> call.invoke(method.getName(), args)));
+    }
+}

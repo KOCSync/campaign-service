@@ -252,15 +252,16 @@ class CollaborationEdgeCaseTest {
     }
 
     @Test
-    void cancelledWorkspaceBlocksScoringAndReweight() {
+    void cancelledWorkspaceAllowsScoringButBlocksReweight() {
         var service = service(PaymentModel.TASK_WEIGHTED);
         Task t = service.createTask(business, workspace.getId(), "A", null, deadline(), new BigDecimal("90"));
         done(t);
         finishCampaign(CampaignStatus.CANCELLED);
-        assertThatThrownBy(() -> service.scoreTask(business, t.getId(), 7)).hasMessageContaining("đã huỷ");
+        // Campaign huỷ vẫn chấm task DONE để chốt / trả phần đã làm; đổi tỷ lệ vẫn chặn.
+        assertThat(service.scoreTask(business, t.getId(), 7).getScore()).isEqualTo(7);
         assertThatThrownBy(() -> service.changeTaskWeight(business, t.getId(), new BigDecimal("100")))
                 .hasMessageContaining("đã huỷ");
-        assertThat(t.getScore()).isNull();
+        assertThat(t.getWeightPercent()).isEqualByComparingTo("90");
     }
 
     @ParameterizedTest
