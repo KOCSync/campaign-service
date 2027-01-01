@@ -212,8 +212,9 @@ class CampaignEndRulesTest {
     void completeBlockedWhileTasksSubmittedAcrossWorkspaces() {
         Workspace other = workspace();
         submittedTask(ws);
+        task(ws, "90", null);
         submittedTask(other);
-        Task done = task(other, "10", null);
+        Task done = task(other, "90", null);
         done(done);
 
         assertThatThrownBy(() -> campaigns().complete(business, campaign.getId()))
@@ -224,8 +225,79 @@ class CampaignEndRulesTest {
     }
 
     @Test
+    void completeBlockedWhileActiveWorkspaceWeightIsNot100() {
+        Workspace other = workspace();
+        Workspace empty = workspace(); // chưa có nhiệm vụ → bỏ qua
+        task(ws, "60", null);
+        task(ws, "30", null); // 90%
+        task(other, "100", null);
+        var service = campaigns();
+        assertThatThrownBy(() -> service.complete(business, campaign.getId()))
+                .isInstanceOf(DomainRuleViolationException.class)
+                .hasMessage("Còn 1 workspace có tổng tỷ lệ nhiệm vụ chưa đúng 100%");
+        assertThat(campaign.getStatus()).isEqualTo(CampaignStatus.ACTIVE);
+        assertThat(workspaces).extracting(Workspace::getStatus).containsOnly(WorkspaceStatus.ACTIVE);
+        task(ws, "10", null);
+        assertThat(service.complete(business, campaign.getId()).getStatus()).isEqualTo(CampaignStatus.COMPLETED);
+        assertThat(empty.getStatus()).isEqualTo(WorkspaceStatus.CLOSED);
+    }
+
+    @Test
+    void completeReportsSubmittedAndWeightTogether() {
+        submittedTask(ws); // 10%
+        Workspace other = workspace();
+        task(other, "100", null);
+        Workspace over = workspace();
+        task(over, "50", null);
+        assertThatThrownBy(() -> campaigns().complete(business, campaign.getId()))
+                .hasMessage("Còn 1 nhiệm vụ đã nộp chờ duyệt — duyệt hoặc yêu cầu sửa trước khi kết thúc; "
+                        + "Còn 2 workspace có tổng tỷ lệ nhiệm vụ chưa đúng 100%");
+    }
+
+    @Test
+    void completeIgnoresWeightOfCancelledOrFinalizedWorkspace() {
+        task(ws, "100", null);
+        Workspace cancelled = workspace();
+        task(cancelled, "40", null);
+        cancelled.close(true);
+        Workspace finalized = workspace();
+        task(finalized, "40", null);
+        finalized.finalizeScores(now);
+        assertThat(campaigns().complete(business, campaign.getId()).getStatus()).isEqualTo(CampaignStatus.COMPLETED);
+    }
+
+    @Test
+    void completeChecksWeightForFixedCampaignExceptLegacyWithoutWeights() {
+        campaign = campaign(CampaignStatus.ACTIVE, PaymentModel.FIXED, 3);
+        task(ws, "70", null);
+        assertThatThrownBy(() -> campaigns().complete(business, campaign.getId()))
+                .hasMessage("Còn 1 workspace có tổng tỷ lệ nhiệm vụ chưa đúng 100%");
+
+        tasks.clear();
+        Task legacy = Task.create(ws.getId(), "Cũ", null, deadline(), null); // giá cố định cũ, không tỷ lệ
+        tasks.add(legacy);
+        assertThat(campaigns().complete(business, campaign.getId()).getStatus()).isEqualTo(CampaignStatus.COMPLETED);
+    }
+
+    @Test
+    void weightNullInTaskWeightedWorkspaceBlocksComplete() {
+        task(ws, "100", null);
+        tasks.add(Task.create(ws.getId(), "Không tỷ lệ", null, deadline(), null));
+        assertThatThrownBy(() -> campaigns().complete(business, campaign.getId()))
+                .hasMessage("Còn 1 workspace có tổng tỷ lệ nhiệm vụ chưa đúng 100%");
+    }
+
+    @Test
+    void cancelIsNotBlockedByWeightTotal() {
+        campaign = campaign(CampaignStatus.READY_TO_RECRUIT, PaymentModel.TASK_WEIGHTED, 3);
+        task(ws, "30", null);
+        assertThat(campaigns().cancel(business, campaign.getId()).getStatus()).isEqualTo(CampaignStatus.CANCELLED);
+    }
+
+    @Test
     void completeSucceedsOnceSubmittedTasksAreReviewed() {
         Task s = submittedTask(ws);
+        task(ws, "90", null);
         var service = campaigns();
         assertThatThrownBy(() -> service.complete(business, campaign.getId()))
                 .hasMessageStartingWith("Còn 1 nhiệm vụ đã nộp chờ duyệt");
@@ -237,10 +309,10 @@ class CampaignEndRulesTest {
 
     @Test
     void completeIgnoresTasksInOtherStatuses() {
-        task(ws, "10", null);                         // PENDING
-        task(ws, "10", null).start();                 // IN_PROGRESS
-        done(task(ws, "10", null));                   // DONE
-        Task late = task(ws, "10", null);
+        task(ws, "25", null);                         // PENDING
+        task(ws, "25", null).start();                 // IN_PROGRESS
+        done(task(ws, "25", null));                   // DONE
+        Task late = task(ws, "25", null);
         late.markOverdueIfLate(deadline().plusSeconds(1)); // OVERDUE
         assertThat(late.getStatus()).isEqualTo(TaskStatus.OVERDUE);
         assertThat(campaigns().complete(business, campaign.getId()).getStatus()).isEqualTo(CampaignStatus.COMPLETED);

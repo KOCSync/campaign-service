@@ -193,6 +193,11 @@ public class CollaborationService implements CollaborationUseCase {
             Context ctx = loadForUpdate(task.getWorkspaceId());
             Access.requireOwner(actor, ctx.campaign());
             ctx.workspace().requireScoresOpen();
+            // Campaign kết thúc thì khoá tỷ lệ (complete() đã bắt mọi workspace đủ 100%): tránh dồn % sang task chưa
+            // xong (tính 0%) để trả KOC ít hơn.
+            if (ctx.campaign().isFinished()) {
+                throw new DomainRuleViolationException("Chiến dịch đã kết thúc — không đổi tỷ lệ nhiệm vụ được nữa");
+            }
             BigDecimal weight = Task.validWeight(weightPercent);
             requireWeightTotal(task.getWorkspaceId(), taskId, weight);
             task.changeWeight(weight);
