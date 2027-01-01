@@ -44,12 +44,7 @@ public interface CollaborationUseCase {
     /**
      * Business sửa nhiệm vụ KOC chưa bắt đầu (PENDING), kèm tỷ lệ %; trước khi chốt. Tổng các task ≤ 100%.
      */
-    default Task updateTask(Actor actor, UUID taskId, String title, String description, Instant deadline,
-                            BigDecimal weightPercent) {
-        return updateTask(actor, taskId, title, description, deadline, weightPercent, null, null);
-    }
-
-    /** Như trên, thay luôn mục tiêu KPI (null = bỏ mục tiêu đó). Chỉ task PENDING. */
+    /** Ghi đè toàn bộ, gồm mục tiêu KPI (null = bỏ mục tiêu đó). Không có bản rút gọn để tránh vô tình xoá KPI. */
     Task updateTask(Actor actor, UUID taskId, String title, String description, Instant deadline,
                     BigDecimal weightPercent, Long kpiTargetViews, Long kpiTargetLikes);
 

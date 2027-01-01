@@ -129,15 +129,15 @@ class TaskWeightedPaymentTest {
         Task a = service.createTask(business, ws, "A", null, deadline(), new BigDecimal("60"));
         Task b = service.createTask(business, ws, "B", null, deadline(), new BigDecimal("40"));
 
-        Task edited = service.updateTask(business, a.getId(), "A mới", "mô tả", deadline(), new BigDecimal("50"));
+        Task edited = service.updateTask(business, a.getId(), "A mới", "mô tả", deadline(), new BigDecimal("50"), null, null);
         assertThat(edited.getTitle()).isEqualTo("A mới");
         assertThat(edited.getWeightPercent()).isEqualByComparingTo("50");
-        assertThatThrownBy(() -> service.updateTask(business, a.getId(), "A", null, deadline(), new BigDecimal("61")))
+        assertThatThrownBy(() -> service.updateTask(business, a.getId(), "A", null, deadline(), new BigDecimal("61"), null, null))
                 .hasMessageContaining("vượt 100%");
         assertThat(a.getTitle()).isEqualTo("A mới"); // lỗi tổng % thì không đổi gì
 
         b.start();
-        assertThatThrownBy(() -> service.updateTask(business, b.getId(), "B", null, deadline(), new BigDecimal("40")))
+        assertThatThrownBy(() -> service.updateTask(business, b.getId(), "B", null, deadline(), new BigDecimal("40"), null, null))
                 .hasMessageContaining("chưa bắt đầu");
         assertThatThrownBy(() -> service.deleteTask(business, b.getId())).hasMessageContaining("chưa bắt đầu");
 

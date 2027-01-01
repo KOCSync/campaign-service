@@ -201,7 +201,7 @@ class CollaborationEdgeCaseTest {
         for (Actor actor : List.of(otherBusiness, koc, admin)) {
             assertThatThrownBy(() -> service.createTask(actor, workspace.getId(), "X", null, deadline(), BigDecimal.ONE))
                     .isInstanceOf(OperationNotPermittedException.class);
-            assertThatThrownBy(() -> service.updateTask(actor, t.getId(), "X", null, deadline(), BigDecimal.ONE))
+            assertThatThrownBy(() -> service.updateTask(actor, t.getId(), "X", null, deadline(), BigDecimal.ONE, null, null))
                     .isInstanceOf(OperationNotPermittedException.class);
             assertThatThrownBy(() -> service.deleteTask(actor, t.getId()))
                     .isInstanceOf(OperationNotPermittedException.class);
@@ -220,7 +220,7 @@ class CollaborationEdgeCaseTest {
     void updateTaskWithoutWeightIsRejected() {
         var service = service(PaymentModel.TASK_WEIGHTED);
         Task t = service.createTask(business, workspace.getId(), "A", null, deadline(), new BigDecimal("50"));
-        assertThatThrownBy(() -> service.updateTask(business, t.getId(), "B", null, deadline(), null))
+        assertThatThrownBy(() -> service.updateTask(business, t.getId(), "B", null, deadline(), null, null, null))
                 .hasMessageContaining("tỷ lệ");
         assertThat(t.getTitle()).isEqualTo("A");
     }
@@ -233,7 +233,7 @@ class CollaborationEdgeCaseTest {
         finishCampaign(cancelled ? CampaignStatus.CANCELLED : CampaignStatus.COMPLETED);
         assertThatThrownBy(() -> service.createTask(business, workspace.getId(), "X", null, deadline(), BigDecimal.ONE))
                 .isInstanceOf(DomainRuleViolationException.class);
-        assertThatThrownBy(() -> service.updateTask(business, t.getId(), "X", null, deadline(), BigDecimal.ONE))
+        assertThatThrownBy(() -> service.updateTask(business, t.getId(), "X", null, deadline(), BigDecimal.ONE, null, null))
                 .isInstanceOf(DomainRuleViolationException.class);
         assertThatThrownBy(() -> service.deleteTask(business, t.getId()))
                 .isInstanceOf(DomainRuleViolationException.class);
