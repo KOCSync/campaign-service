@@ -63,12 +63,12 @@ public class CollaborationService implements CollaborationUseCase {
     private final Clock clock;
     private ApprovedDraftLookupPort approvedDrafts;
     private TaskRevisionRepositoryPort revisions;
-    /** content-service: task đã có bản nháp chưa — null (chưa nối) thì coi như không kiểm được → chặn xoá task quá hạn. */
+    /** content-service: task đã có bản nháp chưa — null (chưa nối) thì coi như không kiểm được → chặn xoá mọi task. */
     private TaskDraftLookupPort taskDrafts;
 
     public static final String CAMPAIGN_STOPPED_MESSAGE = "Chiến dịch đã dừng — không thực hiện thao tác này được nữa";
     public static final String TASK_HAS_DRAFT_MESSAGE =
-            "KOC đã có bản nháp cho nhiệm vụ này — không xoá được nhiệm vụ quá hạn";
+            "KOC đã có bản nháp cho nhiệm vụ này — không xoá được nhiệm vụ";
     /** Sau khi campaign COMPLETED bao lâu mới tự tính 0% cho task KPI chưa có số đo (chờ số đo đăng + 7 ngày về). */
     private Duration kpiSettleGrace = DEFAULT_KPI_SETTLE_GRACE;
 
