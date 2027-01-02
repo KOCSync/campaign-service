@@ -290,6 +290,10 @@ public final class Dtos {
         }
     }
 
+    /** GET /campaigns/limits: {@code budgetMax} (VND), {@code minFeePerKoc} (VND, trước phí nền tảng). */
+    public record CampaignLimitsResponse(java.math.BigDecimal budgetMax, long minFeePerKoc) {
+    }
+
     public record CampaignSummaryResponse(Map<String, Long> countsByStatus, BigDecimal activeBudget, BigDecimal committedFee) {
 
         public static CampaignSummaryResponse from(CampaignSummary s) {

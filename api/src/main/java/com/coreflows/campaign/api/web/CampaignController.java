@@ -3,6 +3,7 @@ package com.coreflows.campaign.api.web;
 import com.coreflows.campaign.api.security.JwtClaims;
 import com.coreflows.campaign.api.web.dto.Dtos.BudgetChangeRequest;
 import com.coreflows.campaign.api.web.dto.Dtos.BudgetChangeResponse;
+import com.coreflows.campaign.api.web.dto.Dtos.CampaignLimitsResponse;
 import com.coreflows.campaign.api.web.dto.Dtos.CampaignRequest;
 import com.coreflows.campaign.api.web.dto.Dtos.CampaignResponse;
 import com.coreflows.campaign.api.web.dto.Dtos.CampaignSummaryResponse;
@@ -77,6 +78,16 @@ public class CampaignController {
     @PreAuthorize("hasRole('BUSINESS')")
     public CampaignSummaryResponse summary(@AuthenticationPrincipal Jwt jwt) {
         return CampaignSummaryResponse.from(campaigns.summary(JwtClaims.toActor(jwt)));
+    }
+
+    /**
+     * Giới hạn cấu hình cho form tạo / sửa campaign (mọi user đã đăng nhập): trần ngân sách (CAMPAIGN_BUDGET) và thù
+     * lao tối thiểu mỗi KOC áp cho campaign tạo mới (PAYOUT_MIN_PER_KOC). Campaign đã tạo dùng minFeePerKoc riêng của
+     * nó. PHẢI đặt trước /{id}.
+     */
+    @GetMapping("/limits")
+    public CampaignLimitsResponse limits() {
+        return new CampaignLimitsResponse(campaigns.getMaxBudget(), campaigns.getMinFeePerKoc());
     }
 
     /** Business chủ campaign, KOC được mời, Admin/Moderator. */
@@ -173,7 +184,7 @@ public class CampaignController {
         return CampaignResponse.from(c, campaigns.acceptedKocQty(c.getId()));
     }
 
-    /** BR-1.4: đổi ngân sách campaign đang active, bắt buộc có lý do. */
+    /** BR-1.4: đổi ngân sách campaign đang tuyển / đang chạy, bắt buộc có lý do (rule đủ ở CampaignService). */
     @PostMapping("/{id}/budget-changes")
     @PreAuthorize("hasRole('BUSINESS')")
     @ResponseStatus(HttpStatus.CREATED)

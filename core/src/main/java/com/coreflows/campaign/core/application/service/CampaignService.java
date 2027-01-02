@@ -12,6 +12,7 @@ import com.coreflows.campaign.core.application.port.out.OnboardingPorts.Business
 import com.coreflows.campaign.core.application.port.out.TransactionPort;
 import com.coreflows.campaign.core.application.port.out.IdentityInternalPort;
 import com.coreflows.campaign.core.application.port.out.NotificationPort;
+import com.coreflows.campaign.core.application.port.out.CampaignFundingPort;
 import com.coreflows.campaign.core.domain.exception.DomainRuleViolationException;
 import com.coreflows.campaign.core.domain.exception.NotFoundException;
 import com.coreflows.campaign.core.domain.exception.OperationNotPermittedException;
@@ -65,6 +66,16 @@ public class CampaignService implements CampaignUseCase {
     public static final long DEFAULT_MAX_BUDGET = 1_000_000_000L;
     /** Lý do hệ thống khi huỷ lời mời chưa trả lời lúc campaign bắt đầu. */
     public static final String STARTED_CANCEL_REASON = "Chiến dịch đã bắt đầu";
+    /** Lý do hệ thống khi huỷ lời mời chưa xác nhận vì Business đổi ngân sách. */
+    public static final String BUDGET_CHANGED_CANCEL_REASON = "Ngân sách chiến dịch đã thay đổi";
+    /** Lý do báo KOC khi Business huỷ campaign đang tuyển. */
+    public static final String CAMPAIGN_CANCELLED_REASON = "Doanh nghiệp đã huỷ chiến dịch";
+    public static final String FUNDED_DECREASE_MESSAGE =
+            "Đã nạp tiền, chỉ được tăng ngân sách. Muốn rút tiền thì dừng/huỷ chiến dịch";
+    public static final String FUNDING_UNKNOWN_MESSAGE = "Chưa kiểm tra được số tiền đã nạp cho chiến dịch — tạm thời"
+            + " chỉ được tăng ngân sách, vui lòng thử lại sau";
+    /** Số đã nạp (payment-service); null (test cũ) = không kiểm được → chặn giảm ngân sách như lỗi gọi. */
+    private CampaignFundingPort funding;
 
     public CampaignService(CampaignRepositoryPort campaigns, InvitationRepositoryPort invitations,
                            WorkspaceRepositoryPort workspaces, TransactionPort tx, Clock clock) {
@@ -103,6 +114,21 @@ public class CampaignService implements CampaignUseCase {
             throw new IllegalArgumentException("campaign.budget.max phải > 0");
         }
         this.maxBudget = BigDecimal.valueOf(maxBudget);
+    }
+
+    /** Gắn nguồn "đã nạp tiền" (wiring Spring). */
+    public void setFunding(CampaignFundingPort funding) {
+        this.funding = funding;
+    }
+
+    /** Thù lao tối thiểu mỗi KOC áp cho campaign tạo mới (GET /campaigns/limits). */
+    public long getMinFeePerKoc() {
+        return minFeePerKoc;
+    }
+
+    /** Trần ngân sách một campaign (GET /campaigns/limits). */
+    public BigDecimal getMaxBudget() {
+        return maxBudget;
     }
 
     /** Ngân sách campaign không vượt trần cấu hình. */
@@ -163,8 +189,20 @@ public class CampaignService implements CampaignUseCase {
 
     @Override
     public Campaign updateDetails(Actor actor, UUID campaignId, CampaignDetails details) {
-        requireMaxBudget(details == null ? null : details.budget());
-        return mutate(actor, campaignId, c -> c.updateDetails(details));
+        BigDecimal newBudget = details == null ? null : details.budget();
+        requireMaxBudget(newBudget);
+        Funding pre = fundingIfDecrease(actor, campaignId, newBudget);
+        List<Invitation> revoked = new java.util.ArrayList<>();
+        Campaign saved = tx.inTransaction(() -> {
+            Campaign campaign = loadForUpdate(campaignId);
+            Access.requireOwner(actor, campaign);
+            BigDecimal old = campaign.getDetails().budget();
+            campaign.updateDetails(details);
+            revoked.addAll(applyBudgetRules(campaign, old, newBudget, pre));
+            return campaigns.save(campaign);
+        });
+        notifyBudgetRevoked(saved, revoked);
+        return saved;
     }
 
     @Override
@@ -232,7 +270,8 @@ public class CampaignService implements CampaignUseCase {
 
     @Override
     public Campaign cancel(Actor actor, UUID campaignId) {
-        return tx.inTransaction(() -> {
+        List<Invitation> cancelledInvitations = new java.util.ArrayList<>();
+        Campaign cancelled = tx.inTransaction(() -> {
             Campaign campaign = loadForUpdate(campaignId);
             Access.requireOwner(actor, campaign);
             long accepted = invitations.countByCampaignIdAndStatus(campaignId, InvitationStatus.ACCEPTED);
@@ -243,8 +282,14 @@ public class CampaignService implements CampaignUseCase {
             }
             campaign.cancel();
             for (Invitation inv : invitations.findByCampaignId(campaignId)) {
+                // Lời mời đang chờ / đã nhận bị huỷ theo campaign → báo KOC (như lúc start huỷ lời mời chưa trả lời).
+                boolean open = inv.getStatus() == InvitationStatus.PENDING
+                        || inv.getStatus() == InvitationStatus.ACCEPTED;
                 inv.cancel();
                 invitations.save(inv);
+                if (open) {
+                    cancelledInvitations.add(inv);
+                }
             }
             for (Workspace workspace : workspaces.findByCampaignId(campaignId)) {
                 workspace.close(true);
@@ -252,6 +297,9 @@ public class CampaignService implements CampaignUseCase {
             }
             return campaigns.save(campaign);
         });
+        cancelledInvitations.forEach(inv -> RecruitmentService.notifyInvitationCancelled(notification, identity,
+                cancelled, inv, CAMPAIGN_CANCELLED_REASON));
+        return cancelled;
     }
 
     @Override
@@ -328,14 +376,113 @@ public class CampaignService implements CampaignUseCase {
 
     @Override
     public BudgetChange changeBudget(Actor actor, UUID campaignId, BigDecimal newBudget, String reason) {
-        return tx.inTransaction(() -> {
+        requireMaxBudget(newBudget);
+        // Gọi payment-service TRƯỚC transaction (chỉ khi là giảm) để không giữ khoá campaign trong lúc chờ mạng.
+        Funding pre = fundingIfDecrease(actor, campaignId, newBudget);
+        Campaign[] owner = new Campaign[1];
+        List<Invitation> revoked = new java.util.ArrayList<>();
+        BudgetChange saved = tx.inTransaction(() -> {
+            // Khoá campaign: KOC accept / Business mời cũng khoá campaign → tổng đã nhận lời đọc dưới đây không đổi
+            // cho tới khi commit, và không KOC nào nhận được lời mời vừa bị huỷ.
             Campaign campaign = loadForUpdate(campaignId);
             Access.requireOwner(actor, campaign);
-            requireMaxBudget(newBudget);
+            BigDecimal old = campaign.getDetails().budget();
             BudgetChange change = campaign.changeBudget(newBudget, reason);
-            campaigns.save(campaign);
+            revoked.addAll(applyBudgetRules(campaign, old, newBudget, pre));
+            owner[0] = campaigns.save(campaign);
             return campaigns.saveBudgetChange(change);
         });
+        notifyBudgetRevoked(owner[0], revoked);
+        return saved;
+    }
+
+    /** Kết quả tra "đã nạp tiền" ở payment-service. */
+    enum Funding { NOT_FUNDED, FUNDED, UNKNOWN }
+
+    /** Ngân sách mới nhỏ hơn ngân sách cũ (xoá ngân sách đang có cũng tính là giảm). */
+    static boolean isDecrease(BigDecimal oldBudget, BigDecimal newBudget) {
+        return oldBudget != null && (newBudget == null || newBudget.compareTo(oldBudget) < 0);
+    }
+
+    private static boolean budgetChanged(BigDecimal oldBudget, BigDecimal newBudget) {
+        if (oldBudget == null || newBudget == null) {
+            return oldBudget != newBudget;
+        }
+        return oldBudget.compareTo(newBudget) != 0;
+    }
+
+    /**
+     * Đọc campaign (không khoá): nếu là giảm ngân sách thì tra số đã nạp; không phải giảm → null (không cần tra).
+     * Campaign không tồn tại / không phải chủ → để transaction báo lỗi gốc.
+     */
+    private Funding fundingIfDecrease(Actor actor, UUID campaignId, BigDecimal newBudget) {
+        Campaign current = campaigns.findById(campaignId).orElse(null);
+        if (current == null || !actor.isBusinessOf(current.getBusinessId())
+                || !isDecrease(current.getDetails().budget(), newBudget)) {
+            return null;
+        }
+        return lookupFunding(campaignId);
+    }
+
+    private Funding lookupFunding(UUID campaignId) {
+        if (funding == null) {
+            return Funding.UNKNOWN;
+        }
+        try {
+            return funding.paidAmount(campaignId) > 0 ? Funding.FUNDED : Funding.NOT_FUNDED;
+        } catch (RuntimeException e) {
+            log.warning("Unable to read funding of campaign " + campaignId + ": " + e.getClass().getSimpleName());
+            return Funding.UNKNOWN;
+        }
+    }
+
+    /**
+     * Rule đổi ngân sách (trong transaction đã khoá campaign, sau khi aggregate đã nhận ngân sách mới):
+     * <ol>
+     *   <li>ngân sách mới ≥ tổng thù lao mọi lời mời ACCEPTED (kể cả KOC đã xong việc);</li>
+     *   <li>giảm ngân sách khi Business đã nạp tiền → chặn (chỉ được tăng); không tra được → cũng chặn (fail closed);</li>
+     *   <li>ngân sách thật sự đổi → huỷ mọi lời mời PENDING (tránh KOC nhận lời khi không đủ tiền). Trả về các lời
+     *   mời vừa huỷ để báo KOC sau commit.</li>
+     * </ol>
+     */
+    private List<Invitation> applyBudgetRules(Campaign campaign, BigDecimal oldBudget, BigDecimal newBudget,
+                                              Funding pre) {
+        List<Invitation> all = invitations.findByCampaignId(campaign.getId());
+        if (newBudget != null) {
+            long accepted = all.stream().filter(i -> i.getStatus() == InvitationStatus.ACCEPTED)
+                    .mapToLong(Invitation::getOfferedFee).sum();
+            if (newBudget.compareTo(BigDecimal.valueOf(accepted)) < 0) {
+                throw new DomainRuleViolationException("Ngân sách mới nhỏ hơn tổng thù lao KOC đã nhận lời ("
+                        + accepted + "đ)");
+            }
+        }
+        if (isDecrease(oldBudget, newBudget)) {
+            // Lần đọc trước transaction thấy không phải giảm (ngân sách vừa bị đổi song song) → tra lại ngay.
+            Funding f = pre == null ? lookupFunding(campaign.getId()) : pre;
+            if (f == Funding.FUNDED) {
+                throw new DomainRuleViolationException(FUNDED_DECREASE_MESSAGE);
+            }
+            if (f != Funding.NOT_FUNDED) {
+                throw new DomainRuleViolationException(FUNDING_UNKNOWN_MESSAGE);
+            }
+        }
+        List<Invitation> revoked = new java.util.ArrayList<>();
+        if (budgetChanged(oldBudget, newBudget)) {
+            java.time.Instant now = clock.instant();
+            for (Invitation inv : all) {
+                if (inv.getStatus() == InvitationStatus.PENDING) {
+                    inv.revoke(now);
+                    invitations.save(inv);
+                    revoked.add(inv);
+                }
+            }
+        }
+        return revoked;
+    }
+
+    private void notifyBudgetRevoked(Campaign campaign, List<Invitation> revoked) {
+        revoked.forEach(inv -> RecruitmentService.notifyInvitationCancelled(notification, identity, campaign, inv,
+                BUDGET_CHANGED_CANCEL_REASON));
     }
 
     @Override

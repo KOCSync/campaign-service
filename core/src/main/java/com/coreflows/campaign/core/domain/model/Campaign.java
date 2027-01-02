@@ -232,17 +232,26 @@ public class Campaign {
         this.status = CampaignStatus.CANCELLED;
     }
 
-    /** BR-1.4: ngan sach khoa khi active, chi doi qua day va luon kem log. */
+    /**
+     * BR-1.4: sau khi mở tuyển (READY_TO_RECRUIT) hoặc đang chạy (ACTIVE), ngân sách chỉ đổi qua đây và luôn kèm log.
+     * Campaign có thù lao tối thiểu: ngân sách mới vẫn ≥ số KOC × mức tối thiểu. Các rule cần dữ liệu ngoài aggregate
+     * (tổng thù lao KOC đã nhận lời, đã nạp tiền) kiểm ở CampaignService.
+     */
     public BudgetChange changeBudget(BigDecimal newBudget, String reason) {
-        requireStatus(CampaignStatus.ACTIVE);
+        if (status != CampaignStatus.READY_TO_RECRUIT && status != CampaignStatus.ACTIVE) {
+            throw new DomainRuleViolationException("Chỉ đổi ngân sách khi chiến dịch đang tuyển KOC hoặc đang chạy"
+                    + " (trạng thái hiện tại " + status.code() + ")");
+        }
         if (newBudget == null || newBudget.signum() < 0) {
             throw new DomainRuleViolationException("Budget must be >= 0");
         }
         if (isBlank(reason)) {
-            throw new DomainRuleViolationException("Reason is required when changing budget of an active campaign");
+            throw new DomainRuleViolationException("Reason is required when changing budget of a started campaign");
         }
         BigDecimal old = details.budget();
-        this.details = details.withBudget(newBudget);
+        CampaignDetails changed = details.withBudget(newBudget);
+        requireMinBudget(changed);
+        this.details = changed;
         return new BudgetChange(UUID.randomUUID(), id, old, newBudget, reason.trim(), null);
     }
 

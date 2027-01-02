@@ -30,6 +30,7 @@ class RecruitmentCapacityTest {
         InvitationRepositoryPort invitations = proxy(InvitationRepositoryPort.class, (name, args) -> switch (name) {
             case "findById" -> list.stream().filter(i -> i.getId().equals(args[0])).findFirst();
             case "countByCampaignIdAndStatus" -> list.stream().filter(i -> i.getStatus() == InvitationStatus.ACCEPTED).count();
+            case "findByCampaignId" -> list;
             case "save" -> args[0];
             default -> throw new UnsupportedOperationException(name);
         });

@@ -37,6 +37,7 @@ public class UseCaseConfig {
                                     WorkspaceRepositoryPort workspaces, TransactionPort tx,
                                     BusinessReviewPort businessReview, Clock clock, TaskRepositoryPort tasks,
                                     NotificationPort notification, IdentityInternalPort identity,
+                                    com.coreflows.campaign.core.application.port.out.CampaignFundingPort funding,
                                     @org.springframework.beans.factory.annotation.Value(
                                             "${campaign.invitation.min-fee-per-koc:100000}") long minFeePerKoc,
                                     @org.springframework.beans.factory.annotation.Value(
@@ -46,6 +47,7 @@ public class UseCaseConfig {
         service.setNotifications(notification, identity);
         service.setMinFeePerKoc(minFeePerKoc);
         service.setMaxBudget(maxBudget);
+        service.setFunding(funding);
         return service;
     }
 

@@ -235,6 +235,28 @@ class CampaignControllerRequestTest extends ApiRequestTestBase {
         }
     }
 
+    // ============================================================ GET /campaigns/limits
+    @Nested
+    @DisplayName("GET /campaigns/limits")
+    class Limits {
+
+        @ParameterizedTest
+        @ValueSource(strings = {BUSINESS, KOC, ADMIN, MODERATOR, NO_ROLE})
+        void moi_user_dang_nhap_200(String role) throws Exception {
+            when(campaigns.getMaxBudget()).thenReturn(new BigDecimal("1000000000"));
+            when(campaigns.getMinFeePerKoc()).thenReturn(100_000L);
+            mvc.perform(as(role, get(BASE + "/limits")))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.budgetMax").value(1_000_000_000L))
+                    .andExpect(jsonPath("$.minFeePerKoc").value(100_000));
+        }
+
+        @Test
+        void khong_token_401() throws Exception {
+            mvc.perform(get(BASE + "/limits")).andExpect(status().isUnauthorized());
+        }
+    }
+
     // ============================================================ GET /campaigns/summary
     @Nested
     @DisplayName("GET /campaigns/summary")
