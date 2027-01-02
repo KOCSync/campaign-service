@@ -249,6 +249,9 @@ public class Campaign {
             throw new DomainRuleViolationException("Reason is required when changing budget of a started campaign");
         }
         BigDecimal old = details.budget();
+        if (old != null && old.compareTo(newBudget) == 0) {
+            throw new DomainRuleViolationException("Ngân sách mới phải khác ngân sách hiện tại");
+        }
         CampaignDetails changed = details.withBudget(newBudget);
         requireMinBudget(changed);
         this.details = changed;

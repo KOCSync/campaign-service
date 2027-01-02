@@ -47,47 +47,61 @@ class PaymentFundingAdapterTest {
 
     @Test
     void readsPaidAmountAndSendsInternalSecret() {
-        body.set("{\"campaignId\":\"" + campaign + "\",\"paidAmount\":300000000}");
-        assertThat(new PaymentFundingAdapter(base, "test-secret").paidAmount(campaign)).isEqualTo(300_000_000L);
+        body.set("{\"campaignId\":\"" + campaign + "\",\"paidAmount\":300000000,\"pendingAmount\":0}");
+        assertThat(new PaymentFundingAdapter(base, "test-secret").fundedAmount(campaign)).isEqualTo(300_000_000L);
         assertThat(secretSeen.get()).isEqualTo("test-secret");
     }
 
     @Test
     void zeroWhenNotFunded() {
-        body.set("{\"paidAmount\":0}");
-        assertThat(new PaymentFundingAdapter(base, "test-secret").paidAmount(campaign)).isZero();
+        body.set("{\"paidAmount\":0,\"pendingAmount\":0}");
+        assertThat(new PaymentFundingAdapter(base, "test-secret").fundedAmount(campaign)).isZero();
+    }
+
+    @Test
+    void openPendingInvoiceCountsAsFunded() {
+        body.set("{\"paidAmount\":0,\"pendingAmount\":300000000}");
+        assertThat(new PaymentFundingAdapter(base, "test-secret").fundedAmount(campaign)).isEqualTo(300_000_000L);
+        body.set("{\"paidAmount\":100,\"pendingAmount\":50}");
+        assertThat(new PaymentFundingAdapter(base, "test-secret").fundedAmount(campaign)).isEqualTo(150L);
     }
 
     @Test
     void errorStatusIsUnavailable() {
         status.set(403);
         body.set("{\"code\":\"AUTH_001\"}");
-        assertThatThrownBy(() -> new PaymentFundingAdapter(base, "wrong").paidAmount(campaign))
+        assertThatThrownBy(() -> new PaymentFundingAdapter(base, "wrong").fundedAmount(campaign))
                 .isInstanceOf(FundingUnavailableException.class);
         status.set(500);
-        assertThatThrownBy(() -> new PaymentFundingAdapter(base, "test-secret").paidAmount(campaign))
+        assertThatThrownBy(() -> new PaymentFundingAdapter(base, "test-secret").fundedAmount(campaign))
                 .isInstanceOf(FundingUnavailableException.class);
     }
 
     @Test
     void missingOrNegativeAmountIsUnavailable() {
         body.set("{}");
-        assertThatThrownBy(() -> new PaymentFundingAdapter(base, "test-secret").paidAmount(campaign))
+        assertThatThrownBy(() -> new PaymentFundingAdapter(base, "test-secret").fundedAmount(campaign))
                 .isInstanceOf(FundingUnavailableException.class);
-        body.set("{\"paidAmount\":-1}");
-        assertThatThrownBy(() -> new PaymentFundingAdapter(base, "test-secret").paidAmount(campaign))
+        body.set("{\"paidAmount\":-1,\"pendingAmount\":0}");
+        assertThatThrownBy(() -> new PaymentFundingAdapter(base, "test-secret").fundedAmount(campaign))
+                .isInstanceOf(FundingUnavailableException.class);
+        body.set("{\"paidAmount\":0}"); // payment-service cũ chưa có pendingAmount
+        assertThatThrownBy(() -> new PaymentFundingAdapter(base, "test-secret").fundedAmount(campaign))
+                .isInstanceOf(FundingUnavailableException.class);
+        body.set("{\"paidAmount\":0,\"pendingAmount\":-5}");
+        assertThatThrownBy(() -> new PaymentFundingAdapter(base, "test-secret").fundedAmount(campaign))
                 .isInstanceOf(FundingUnavailableException.class);
     }
 
     @Test
     void notConfiguredOrUnreachableIsUnavailable() {
-        assertThatThrownBy(() -> new PaymentFundingAdapter("", "test-secret").paidAmount(campaign))
+        assertThatThrownBy(() -> new PaymentFundingAdapter("", "test-secret").fundedAmount(campaign))
                 .isInstanceOf(FundingUnavailableException.class);
-        assertThatThrownBy(() -> new PaymentFundingAdapter(base, " ").paidAmount(campaign))
+        assertThatThrownBy(() -> new PaymentFundingAdapter(base, " ").fundedAmount(campaign))
                 .isInstanceOf(FundingUnavailableException.class);
-        assertThatThrownBy(() -> new PaymentFundingAdapter(null, null).paidAmount(campaign))
+        assertThatThrownBy(() -> new PaymentFundingAdapter(null, null).fundedAmount(campaign))
                 .isInstanceOf(FundingUnavailableException.class);
-        assertThatThrownBy(() -> new PaymentFundingAdapter("http://127.0.0.1:1", "test-secret").paidAmount(campaign))
+        assertThatThrownBy(() -> new PaymentFundingAdapter("http://127.0.0.1:1", "test-secret").fundedAmount(campaign))
                 .isInstanceOf(FundingUnavailableException.class);
     }
 }

@@ -54,6 +54,8 @@ class BudgetChangeRulesTest {
 
     private final UUID campaignId = UUID.randomUUID();
     private Campaign campaign;
+    /** Bản campaign đọc được lúc khoá (khác bản đọc trước transaction) — mô phỏng đổi song song. */
+    private Campaign lockedOverride;
     private final List<Invitation> invitations = new ArrayList<>();
     private final List<BudgetChange> budgetLog = new ArrayList<>();
     private final List<String> notified = new ArrayList<>();
@@ -209,14 +211,69 @@ class BudgetChangeRulesTest {
     }
 
     @Test
-    void sameBudgetIsNotADecreaseAndKeepsPendingInvitations() {
+    void sameBudgetIsRejectedAndKeepsPendingInvitations() {
         campaign = campaign(CampaignStatus.READY_TO_RECRUIT, "1000000", 2);
         paid = 1_000_000L;
         Invitation pending = invitation(InvitationStatus.PENDING, 200_000);
-        service().changeBudget(business, campaign.getId(), new BigDecimal("1000000.00"), "giữ nguyên");
+        assertThatThrownBy(() -> service().changeBudget(business, campaign.getId(), new BigDecimal("1000000.00"),
+                "giữ nguyên"))
+                .isInstanceOf(DomainRuleViolationException.class)
+                .hasMessage("Ngân sách mới phải khác ngân sách hiện tại");
         assertThat(pending.getStatus()).isEqualTo(InvitationStatus.PENDING);
+        assertThat(budgetLog).isEmpty();
         assertThat(fundingCalls).hasValue(0);
         assertThat(notified).isEmpty();
+    }
+
+    @Test
+    void requestsDomainWillRejectDoNotCallPayment() {
+        campaign = campaign(CampaignStatus.ACTIVE, "1000000", 2);
+        paid = null;
+        assertThatThrownBy(() -> service().changeBudget(business, campaign.getId(), new BigDecimal("900000"), " "))
+                .hasMessageContaining("Reason is required");
+        assertThatThrownBy(() -> service().changeBudget(business, campaign.getId(), new BigDecimal("-1"), "x"))
+                .hasMessageContaining("Budget must be >= 0");
+        campaign = campaign(CampaignStatus.COMPLETED, "1000000", 2);
+        assertThatThrownBy(() -> service().changeBudget(business, campaign.getId(), new BigDecimal("900000"), "x"))
+                .hasMessageContaining("Chỉ đổi ngân sách");
+        assertThat(fundingCalls).hasValue(0);
+    }
+
+    /**
+     * Lần đọc trước transaction thấy TĂNG (ngân sách cũ thấp), nhưng tới lúc khoá ngân sách đã bị đổi song song lên
+     * cao hơn → trong transaction thành GIẢM: phải tra payment ngay trong transaction và chặn nếu đã nạp / lỗi.
+     */
+    @Test
+    void decreaseDiscoveredOnlyUnderLockStillChecksFunding() {
+        campaign = campaign(CampaignStatus.ACTIVE, "500000", 2);
+        Campaign raced = campaign(CampaignStatus.ACTIVE, "2000000", 2); // bản thật lúc khoá
+        lockedOverride = raced;
+        paid = 1_000L;
+        assertThatThrownBy(() -> service().changeBudget(business, campaignId, new BigDecimal("1000000"), "x"))
+                .hasMessageContaining("Đã nạp tiền");
+        assertThat(fundingCalls).hasValue(1); // chỉ gọi trong transaction
+
+        lockedOverride = campaign(CampaignStatus.ACTIVE, "2000000", 2);
+        paid = null;
+        assertThatThrownBy(() -> service().changeBudget(business, campaignId, new BigDecimal("1000000"), "x"))
+                .hasMessageContaining("Chưa kiểm tra được");
+
+        lockedOverride = campaign(CampaignStatus.ACTIVE, "2000000", 2);
+        paid = 0L;
+        assertThat(service().changeBudget(business, campaignId, new BigDecimal("1000000"), "x").oldBudget())
+                .isEqualByComparingTo("2000000");
+    }
+
+    @Test
+    void invitationRevokedByBudgetChangeCannotBeAcceptedAfterwards() {
+        campaign = campaign(CampaignStatus.READY_TO_RECRUIT, "1000000", 3);
+        Invitation pending = invitation(InvitationStatus.PENDING, 300_000);
+        service().changeBudget(business, campaign.getId(), new BigDecimal("2000000"), "tăng");
+        Actor koc = new Actor(UUID.randomUUID(), UserRole.KOC, null, pending.getKocId());
+        assertThatThrownBy(() -> recruitment().accept(koc, pending.getId()))
+                .isInstanceOf(DomainRuleViolationException.class)
+                .hasMessageContaining("cancelled");
+        assertThat(pending.getStatus()).isEqualTo(InvitationStatus.CANCELLED);
     }
 
     // ------------------------------------------------------------ huỷ lời mời chưa xác nhận
@@ -466,7 +523,8 @@ class BudgetChangeRulesTest {
 
     private CampaignRepositoryPort campaigns() {
         return proxy(CampaignRepositoryPort.class, (name, args) -> switch (name) {
-            case "findById", "findByIdForUpdate" -> Optional.of(campaign);
+            case "findById" -> Optional.of(campaign);
+            case "findByIdForUpdate" -> Optional.of(lockedOverride != null ? lockedOverride : campaign);
             case "save" -> args[0];
             case "saveBudgetChange" -> {
                 budgetLog.add((BudgetChange) args[0]);

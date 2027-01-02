@@ -10,6 +10,7 @@ import com.coreflows.campaign.core.application.service.RecruitmentService;
 import com.coreflows.campaign.core.domain.exception.ConflictException;
 import com.coreflows.campaign.core.domain.exception.DomainRuleViolationException;
 import com.coreflows.campaign.core.domain.model.Campaign;
+import com.coreflows.campaign.core.domain.model.CampaignChildren.BudgetChange;
 import com.coreflows.campaign.core.domain.model.CampaignDetails;
 import com.coreflows.campaign.core.domain.model.CampaignStatus;
 import com.coreflows.campaign.core.domain.model.Invitation;
@@ -208,6 +209,40 @@ class RecruitmentConcurrencyDbTest {
         long open = invitations.findByCampaignId(campaign.getId()).stream()
                 .filter(i -> i.getStatus() == InvitationStatus.PENDING).mapToLong(Invitation::getOfferedFee).sum();
         assertThat(open).isEqualTo(900_000);
+    }
+
+    /**
+     * Mời KOC song song với đổi ngân sách (có sẵn 2 lời mời chờ): lời mời tạo TRƯỚC lần đổi bị huỷ, lời mời tạo SAU giữ
+     * PENDING; sau cùng tổng ACCEPTED + PENDING ≤ ngân sách cuối.
+     */
+    @RepeatedTest(10)
+    void invitesRacingWithBudgetChangeStayWithinFinalBudget() throws Exception {
+        Campaign campaign = recruitingCampaign("1000000", 10);
+        pendingInvitation(campaign, 200_000);
+        pendingInvitation(campaign, 200_000);
+        List<Callable<Object>> calls = new ArrayList<>();
+        calls.add(() -> campaignService.changeBudget(business, campaign.getId(), new BigDecimal("1200000"), "tăng"));
+        for (int i = 0; i < 5; i++) {
+            UUID koc = UUID.randomUUID();
+            calls.add(() -> recruitment.invite(business, campaign.getId(), koc, 300_000,
+                    Instant.now().plus(1, ChronoUnit.DAYS)));
+        }
+        List<Object> results = runTogether(calls);
+        assertThat(results.get(0)).isNotInstanceOf(Throwable.class);
+        BudgetChange change = (BudgetChange) results.get(0);
+        BigDecimal finalBudget = campaigns.findById(campaign.getId()).orElseThrow().getDetails().budget();
+        assertThat(finalBudget).isEqualByComparingTo("1200000");
+        List<Invitation> after = invitations.findByCampaignId(campaign.getId());
+        long open = after.stream().filter(i -> i.getStatus() == InvitationStatus.PENDING
+                || i.getStatus() == InvitationStatus.ACCEPTED).mapToLong(Invitation::getOfferedFee).sum();
+        assertThat(BigDecimal.valueOf(open)).isLessThanOrEqualTo(finalBudget);
+        // 2 lời mời có sẵn (200k) luôn tạo trước lần đổi → luôn bị huỷ
+        assertThat(after.stream().filter(i -> i.getOfferedFee() == 200_000)
+                .allMatch(i -> i.getStatus() == InvitationStatus.CANCELLED)).isTrue();
+        // mọi lời mời còn PENDING là lời mời mới (300k) tạo sau khi đổi
+        assertThat(after.stream().filter(i -> i.getStatus() == InvitationStatus.PENDING)
+                .allMatch(i -> i.getOfferedFee() == 300_000)).isTrue();
+        assertThat(change.newBudget()).isEqualByComparingTo("1200000");
     }
 
     // ------------------------------------------------------------------ helpers

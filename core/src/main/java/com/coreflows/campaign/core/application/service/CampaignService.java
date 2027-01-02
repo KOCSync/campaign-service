@@ -191,7 +191,7 @@ public class CampaignService implements CampaignUseCase {
     public Campaign updateDetails(Actor actor, UUID campaignId, CampaignDetails details) {
         BigDecimal newBudget = details == null ? null : details.budget();
         requireMaxBudget(newBudget);
-        Funding pre = fundingIfDecrease(actor, campaignId, newBudget);
+        Funding pre = fundingIfDecrease(actor, campaignId, newBudget, false);
         List<Invitation> revoked = new java.util.ArrayList<>();
         Campaign saved = tx.inTransaction(() -> {
             Campaign campaign = loadForUpdate(campaignId);
@@ -378,7 +378,9 @@ public class CampaignService implements CampaignUseCase {
     public BudgetChange changeBudget(Actor actor, UUID campaignId, BigDecimal newBudget, String reason) {
         requireMaxBudget(newBudget);
         // Gọi payment-service TRƯỚC transaction (chỉ khi là giảm) để không giữ khoá campaign trong lúc chờ mạng.
-        Funding pre = fundingIfDecrease(actor, campaignId, newBudget);
+        // Yêu cầu chắc chắn bị domain từ chối (thiếu lý do / ngân sách âm) → khỏi gọi mạng, để transaction báo lỗi gốc.
+        boolean valid = newBudget != null && newBudget.signum() >= 0 && reason != null && !reason.isBlank();
+        Funding pre = valid ? fundingIfDecrease(actor, campaignId, newBudget, true) : null;
         Campaign[] owner = new Campaign[1];
         List<Invitation> revoked = new java.util.ArrayList<>();
         BudgetChange saved = tx.inTransaction(() -> {
@@ -413,12 +415,19 @@ public class CampaignService implements CampaignUseCase {
 
     /**
      * Đọc campaign (không khoá): nếu là giảm ngân sách thì tra số đã nạp; không phải giảm → null (không cần tra).
-     * Campaign không tồn tại / không phải chủ → để transaction báo lỗi gốc.
+     * Campaign không tồn tại / không phải chủ / sai trạng thái → để transaction báo lỗi gốc, không gọi mạng.
      */
-    private Funding fundingIfDecrease(Actor actor, UUID campaignId, BigDecimal newBudget) {
+    private Funding fundingIfDecrease(Actor actor, UUID campaignId, BigDecimal newBudget, boolean started) {
         Campaign current = campaigns.findById(campaignId).orElse(null);
         if (current == null || !actor.isBusinessOf(current.getBusinessId())
                 || !isDecrease(current.getDetails().budget(), newBudget)) {
+            return null;
+        }
+        CampaignStatus status = current.getStatus();
+        boolean statusOk = started
+                ? status == CampaignStatus.READY_TO_RECRUIT || status == CampaignStatus.ACTIVE
+                : status == CampaignStatus.DRAFT;
+        if (!statusOk) {
             return null;
         }
         return lookupFunding(campaignId);
@@ -429,7 +438,7 @@ public class CampaignService implements CampaignUseCase {
             return Funding.UNKNOWN;
         }
         try {
-            return funding.paidAmount(campaignId) > 0 ? Funding.FUNDED : Funding.NOT_FUNDED;
+            return funding.fundedAmount(campaignId) > 0 ? Funding.FUNDED : Funding.NOT_FUNDED;
         } catch (RuntimeException e) {
             log.warning("Unable to read funding of campaign " + campaignId + ": " + e.getClass().getSimpleName());
             return Funding.UNKNOWN;

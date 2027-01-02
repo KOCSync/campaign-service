@@ -38,10 +38,12 @@ public class PaymentFundingAdapter implements CampaignFundingPort {
     private static class FundingResponse {
         @SuppressWarnings("unused")
         public Long paidAmount;
+        @SuppressWarnings("unused")
+        public Long pendingAmount;
     }
 
     @Override
-    public long paidAmount(UUID campaignId) {
+    public long fundedAmount(UUID campaignId) {
         if (client == null) {
             throw new FundingUnavailableException("payment-service is not configured");
         }
@@ -52,9 +54,11 @@ public class PaymentFundingAdapter implements CampaignFundingPort {
         } catch (RuntimeException e) {
             throw new FundingUnavailableException("payment-service funding lookup failed", e);
         }
-        if (body == null || body.paidAmount == null || body.paidAmount < 0) {
+        if (body == null || body.paidAmount == null || body.paidAmount < 0 || body.pendingAmount == null
+                || body.pendingAmount < 0) {
             throw new FundingUnavailableException("payment-service returned an invalid funding response");
         }
-        return body.paidAmount;
+        // Link nạp đang mở tính như đã nạp: Business trả link cũ sau khi giảm ngân sách → nạp thừa, tiền kẹt.
+        return body.paidAmount + body.pendingAmount;
     }
 }
