@@ -82,6 +82,19 @@ public class Invitation {
         }
     }
 
+    /**
+     * Huỷ lời mời KOC chưa trả lời: Business tự huỷ, hoặc hệ thống huỷ khi campaign bắt đầu (READY_TO_RECRUIT → ACTIVE).
+     * Chỉ PENDING; lời mời đã nhận / từ chối / hết hạn giữ nguyên.
+     */
+    public void revoke(Instant now) {
+        if (status != InvitationStatus.PENDING) {
+            throw new DomainRuleViolationException("Chỉ huỷ được lời mời đang chờ KOC trả lời (hiện "
+                    + status.code() + ")");
+        }
+        this.status = InvitationStatus.CANCELLED;
+        this.respondedAt = now;
+    }
+
     private void requireAnswerable(Instant now) {
         if (status != InvitationStatus.PENDING) {
             throw new DomainRuleViolationException("Invitation is already " + status.code());

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+            https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <changeSet id="20270102150000-add-column-campaigns-min_fee_per_koc" author="PhamPhucThien">
+        <preConditions onFail="MARK_RAN">
+            <tableExists tableName="campaigns"/>
+            <not><columnExists tableName="campaigns" columnName="min_fee_per_koc"/></not>
+        </preConditions>
+        <comment>Thù lao tối thiểu mỗi KOC (trước phí nền tảng, đồng) chốt lúc tạo campaign từ PAYOUT_MIN_PER_KOC. NULL = campaign tạo trước rule, không kiểm thù lao / ngân sách tối thiểu.</comment>
+        <sql>
+            ALTER TABLE campaigns ADD COLUMN min_fee_per_koc bigint;
+        </sql>
+        <rollback>
+            <sql>ALTER TABLE campaigns DROP COLUMN min_fee_per_koc;</sql>
+        </rollback>
+    </changeSet>
+
+</databaseChangeLog>

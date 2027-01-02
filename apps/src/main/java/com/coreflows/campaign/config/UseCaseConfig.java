@@ -36,10 +36,16 @@ public class UseCaseConfig {
     CampaignService campaignService(CampaignRepositoryPort campaigns, InvitationRepositoryPort invitations,
                                     WorkspaceRepositoryPort workspaces, TransactionPort tx,
                                     BusinessReviewPort businessReview, Clock clock, TaskRepositoryPort tasks,
-                                    NotificationPort notification, IdentityInternalPort identity) {
+                                    NotificationPort notification, IdentityInternalPort identity,
+                                    @org.springframework.beans.factory.annotation.Value(
+                                            "${campaign.invitation.min-fee-per-koc:100000}") long minFeePerKoc,
+                                    @org.springframework.beans.factory.annotation.Value(
+                                            "${campaign.budget.max:1000000000}") long maxBudget) {
         CampaignService service = new CampaignService(campaigns, invitations, workspaces, tx, clock, businessReview,
                 tasks);
         service.setNotifications(notification, identity);
+        service.setMinFeePerKoc(minFeePerKoc);
+        service.setMaxBudget(maxBudget);
         return service;
     }
 
@@ -47,12 +53,10 @@ public class UseCaseConfig {
     RecruitmentService recruitmentService(CampaignRepositoryPort campaigns, InvitationRepositoryPort invitations,
                                           WorkspaceRepositoryPort workspaces, TransactionPort tx, Clock clock,
                                           KocEligibilityPort kocEligibility,
-                                          @org.springframework.beans.factory.annotation.Value(
-                                                  "${campaign.invitation.max-payout-amount:50000000}")
-                                          long maxPayoutAmount) {
+                                          NotificationPort notification, IdentityInternalPort identity) {
         RecruitmentService service = new RecruitmentService(campaigns, invitations, workspaces, tx, clock,
                 kocEligibility);
-        service.setMaxPayoutAmount(maxPayoutAmount);
+        service.setNotifications(notification, identity);
         return service;
     }
 

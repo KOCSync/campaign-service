@@ -35,6 +35,11 @@ public class Campaign {
     private final AuditInfo audit;
     /** Lý do Business dừng campaign đang chạy (ACTIVE → CANCELLED); null nếu không dừng giữa chừng. */
     private String stopReason;
+    /**
+     * Thù lao tối thiểu mỗi KOC (trước phí nền tảng) chốt lúc TẠO campaign; null = campaign tạo trước rule này — không
+     * kiểm thù lao / ngân sách tối thiểu.
+     */
+    private Long minFeePerKoc;
 
     private Campaign(UUID id, String code, UUID businessId, CampaignDetails details, CampaignStatus status,
                      Requirement requirement, List<ContentFormat> contentFormats, List<Kpi> kpis,
@@ -53,8 +58,19 @@ public class Campaign {
 
     /** CF1: Business tao campaign o trang thai nhap. */
     public static Campaign draft(UUID businessId, String code, CampaignDetails details) {
-        return new Campaign(UUID.randomUUID(), code, businessId, details, CampaignStatus.DRAFT, null,
+        return draft(businessId, code, details, null);
+    }
+
+    /** CF1: tạo nháp, chốt thù lao tối thiểu mỗi KOC (null = không áp) và kiểm ngân sách đủ cho số KOC. */
+    public static Campaign draft(UUID businessId, String code, CampaignDetails details, Long minFeePerKoc) {
+        if (minFeePerKoc != null && minFeePerKoc < 1) {
+            throw new IllegalArgumentException("minFeePerKoc phải > 0");
+        }
+        Campaign c = new Campaign(UUID.randomUUID(), code, businessId, details, CampaignStatus.DRAFT, null,
                 List.of(), List.of(), List.of(), null);
+        c.minFeePerKoc = minFeePerKoc;
+        c.requireMinBudget(c.details);
+        return c;
     }
 
     /** Dung lai tu persistence. */
@@ -74,9 +90,44 @@ public class Campaign {
         return c;
     }
 
+    /** Dung lai tu persistence, kem ly do dung va thu lao toi thieu moi KOC da chot luc tao. */
+    public static Campaign restore(UUID id, String code, UUID businessId, CampaignDetails details, CampaignStatus status,
+                                   Requirement requirement, List<ContentFormat> contentFormats, List<Kpi> kpis,
+                                   List<Milestone> milestones, String stopReason, Long minFeePerKoc,
+                                   AuditInfo audit) {
+        Campaign c = restore(id, code, businessId, details, status, requirement, contentFormats, kpis, milestones,
+                stopReason, audit);
+        c.minFeePerKoc = minFeePerKoc;
+        return c;
+    }
+
     public void updateDetails(CampaignDetails newDetails) {
         requireStatus(CampaignStatus.DRAFT);
-        this.details = validDetails(newDetails);
+        CampaignDetails valid = validDetails(newDetails);
+        requireMinBudget(valid);
+        this.details = valid;
+    }
+
+    /**
+     * Campaign có thù lao tối thiểu (tạo sau rule): ngân sách (nếu nhập cùng số KOC) ≥ số KOC × mức tối thiểu, để chia
+     * đều ngân sách cho KOC không dưới mức tối thiểu.
+     */
+    private void requireMinBudget(CampaignDetails d) {
+        if (minFeePerKoc == null || d.budget() == null || d.requiredKocQty() == null) {
+            return;
+        }
+        BigDecimal min = BigDecimal.valueOf(minFeePerKoc).multiply(BigDecimal.valueOf(d.requiredKocQty()));
+        if (d.budget().compareTo(min) < 0) {
+            throw new DomainRuleViolationException("Ngân sách tối thiểu " + min.toPlainString() + "đ cho "
+                    + d.requiredKocQty() + " KOC (" + minFeePerKoc + "đ/KOC)");
+        }
+    }
+
+    /** Lời mời của campaign có thù lao tối thiểu thì thù lao không dưới mức đó; campaign cũ (null) không kiểm. */
+    public void requireOfferedFeeAtLeastMin(long offeredFee) {
+        if (minFeePerKoc != null && offeredFee < minFeePerKoc) {
+            throw new DomainRuleViolationException("Thù lao tối thiểu một lời mời là " + minFeePerKoc + "đ");
+        }
     }
 
     public void changeRequirement(String mandatoryHashtags, String publicationSchedule, String brandGuidelines) {
@@ -195,9 +246,12 @@ public class Campaign {
         return new BudgetChange(UUID.randomUUID(), id, old, newBudget, reason.trim(), null);
     }
 
-    /** Moi KOC duoc khi da chot cau hinh va campaign chua ket thuc. */
+    /**
+     * Chỉ mời / nhận lời mời KOC khi campaign đang tuyển (READY_TO_RECRUIT). Đã bắt đầu (ACTIVE) thì không thêm KOC:
+     * lời mời chưa trả lời bị huỷ lúc start.
+     */
     public boolean isRecruiting() {
-        return status == CampaignStatus.READY_TO_RECRUIT || status == CampaignStatus.ACTIVE;
+        return status == CampaignStatus.READY_TO_RECRUIT;
     }
 
     public boolean isFinished() {
@@ -274,6 +328,10 @@ public class Campaign {
 
     public String getStopReason() {
         return stopReason;
+    }
+
+    public Long getMinFeePerKoc() {
+        return minFeePerKoc;
     }
 
     public AuditInfo getAudit() {

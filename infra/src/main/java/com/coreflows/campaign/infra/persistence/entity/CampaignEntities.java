@@ -67,6 +67,10 @@ public final class CampaignEntities {
         @Column(name = "stop_reason", length = 500)
         private String stopReason;
 
+        /** Thù lao tối thiểu mỗi KOC chốt lúc tạo; null = campaign tạo trước rule. */
+        @Column(name = "min_fee_per_koc")
+        private Long minFeePerKoc;
+
         public CampaignJpaEntity(UUID id, UUID businessId) {
             this.id = id;
             this.businessId = businessId;
