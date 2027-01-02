@@ -42,6 +42,12 @@ public class RecruitmentService implements RecruitmentUseCase {
     private final WorkspaceRepositoryPort workspaces;
     private final TransactionPort tx;
     private final Clock clock;
+    /** Hạn mức một lệnh chi PayOS: KOC thực nhận (sau phí nền tảng) tối đa — = PAYOUT_MAX_AMOUNT của payment-service. */
+    private long maxPayoutAmount = DEFAULT_MAX_PAYOUT_AMOUNT;
+
+    public static final long DEFAULT_MAX_PAYOUT_AMOUNT = 50_000_000L;
+    /** Phí nền tảng (%) payment-service giữ lại khi chi cho KOC. */
+    public static final long PLATFORM_FEE_PERCENT = 10;
 
     public RecruitmentService(CampaignRepositoryPort campaigns, InvitationRepositoryPort invitations,
                               WorkspaceRepositoryPort workspaces, TransactionPort tx, Clock clock,
@@ -54,11 +60,43 @@ public class RecruitmentService implements RecruitmentUseCase {
         this.clock = clock;
     }
 
+    /** Cấu hình {@code campaign.invitation.max-payout-amount}; > 0. */
+    public void setMaxPayoutAmount(long maxPayoutAmount) {
+        if (maxPayoutAmount < 1) {
+            throw new IllegalArgumentException("campaign.invitation.max-payout-amount phải > 0");
+        }
+        this.maxPayoutAmount = maxPayoutAmount;
+    }
+
+    /** KOC thực nhận sau phí nền tảng, làm tròn xuống đồng — cùng công thức payment-service. */
+    static long netAmount(long fee) {
+        return Math.multiplyExact(fee, 100L - PLATFORM_FEE_PERCENT) / 100;
+    }
+
+    /** Thù lao lớn nhất mà KOC thực nhận (sau phí) vẫn không vượt hạn mức một lệnh chi. */
+    public static long maxOfferedFee(long maxPayoutAmount) {
+        return ((maxPayoutAmount + 1) * 100 - 1) / (100 - PLATFORM_FEE_PERCENT);
+    }
+
+    /**
+     * Chặn từ gốc lời mời mà sau này không chi được: PayOS giới hạn số tiền mỗi lệnh chi theo tài khoản merchant
+     * (lỗi "Vượt hạn mức tối đa/lần"), payment-service chi một lần cho mỗi lời mời.
+     */
+    private void requireWithinPayoutLimit(long offeredFee) {
+        // So với thù lao tối đa (tương đương netAmount(fee) > max) — không tràn số với offeredFee rất lớn.
+        if (offeredFee > maxOfferedFee(maxPayoutAmount)) {
+            throw new DomainRuleViolationException("Thù lao tối đa một lời mời là " + maxOfferedFee(maxPayoutAmount)
+                    + "đ (KOC thực nhận sau phí " + PLATFORM_FEE_PERCENT + "% không vượt hạn mức một lệnh chi "
+                    + maxPayoutAmount + "đ)");
+        }
+    }
+
     @Override
     public Invitation invite(Actor actor, UUID campaignId, UUID kocId, long offeredFee, Instant responseDeadline) {
         // BR-0.1: chỉ mời KOC có hồ sơ đầy đủ + ít nhất 1 tài khoản MXH đã xác minh.
         // Gọi koc-service TRƯỚC transaction để không giữ khoá dòng campaign trong lúc chờ mạng.
         Access.requireBusiness(actor);
+        requireWithinPayoutLimit(offeredFee);
         if (!kocEligibility.isEligible(kocId)) {
             throw new DomainRuleViolationException(
                     "KOC requires approved KYC, a complete profile and a verified social account");

@@ -35,15 +35,25 @@ public class UseCaseConfig {
     @Bean
     CampaignService campaignService(CampaignRepositoryPort campaigns, InvitationRepositoryPort invitations,
                                     WorkspaceRepositoryPort workspaces, TransactionPort tx,
-                                    BusinessReviewPort businessReview, Clock clock, TaskRepositoryPort tasks) {
-        return new CampaignService(campaigns, invitations, workspaces, tx, clock, businessReview, tasks);
+                                    BusinessReviewPort businessReview, Clock clock, TaskRepositoryPort tasks,
+                                    NotificationPort notification, IdentityInternalPort identity) {
+        CampaignService service = new CampaignService(campaigns, invitations, workspaces, tx, clock, businessReview,
+                tasks);
+        service.setNotifications(notification, identity);
+        return service;
     }
 
     @Bean
     RecruitmentService recruitmentService(CampaignRepositoryPort campaigns, InvitationRepositoryPort invitations,
                                           WorkspaceRepositoryPort workspaces, TransactionPort tx, Clock clock,
-                                          KocEligibilityPort kocEligibility) {
-        return new RecruitmentService(campaigns, invitations, workspaces, tx, clock, kocEligibility);
+                                          KocEligibilityPort kocEligibility,
+                                          @org.springframework.beans.factory.annotation.Value(
+                                                  "${campaign.invitation.max-payout-amount:50000000}")
+                                          long maxPayoutAmount) {
+        RecruitmentService service = new RecruitmentService(campaigns, invitations, workspaces, tx, clock,
+                kocEligibility);
+        service.setMaxPayoutAmount(maxPayoutAmount);
+        return service;
     }
 
     @Bean

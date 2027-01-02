@@ -53,6 +53,7 @@ class CampaignControllerRequestTest extends ApiRequestTestBase {
         when(campaigns.activate(any(), any())).thenReturn(Fixtures.campaign());
         when(campaigns.complete(any(), any())).thenReturn(Fixtures.campaign());
         when(campaigns.cancel(any(), any())).thenReturn(Fixtures.campaign());
+        when(campaigns.stop(any(), any(), any())).thenReturn(Fixtures.campaign());
         when(campaigns.changeBudget(any(), any(), any(), any())).thenReturn(Fixtures.budgetChange());
         when(campaigns.budgetHistory(any(), any())).thenReturn(List.of(Fixtures.budgetChange()));
         when(campaigns.search(any(), any(), any(), any()))
@@ -598,6 +599,60 @@ class CampaignControllerRequestTest extends ApiRequestTestBase {
                     .andExpect(jsonPath("$.detail").value("Thiếu định dạng nội dung"));
             mvc.perform(as(BUSINESS, post(BASE + "/" + ID + "/activate"))).andExpect(status().isNotFound());
             mvc.perform(as(BUSINESS, post(BASE + "/" + ID + "/cancel"))).andExpect(status().isConflict());
+        }
+    }
+
+    // ============================================================ POST /{id}/stop
+    @Nested
+    @DisplayName("POST /campaigns/{id}/stop")
+    class Stop {
+
+        private final String url = BASE + "/" + ID + "/stop";
+
+        @Test
+        void happy_200() throws Exception {
+            mvc.perform(json(BUSINESS, post(url), "{\"reason\":\"Sản phẩm thu hồi\"}")).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.id").value(ID.toString()));
+            verify(campaigns).stop(any(), org.mockito.ArgumentMatchers.eq(ID),
+                    org.mockito.ArgumentMatchers.eq("Sản phẩm thu hồi"));
+        }
+
+        @Test
+        void bien_5_va_500_ky_tu() throws Exception {
+            mvc.perform(json(BUSINESS, post(url), "{\"reason\":\"abcde\"}")).andExpect(status().isOk());
+            mvc.perform(json(BUSINESS, post(url), "{\"reason\":\"" + "x".repeat(500) + "\"}"))
+                    .andExpect(status().isOk());
+        }
+
+        @ParameterizedTest(name = "lý do sai: {0}")
+        @ValueSource(strings = {"{}", "{\"reason\":null}", "{\"reason\":\"\"}", "{\"reason\":\"   \"}",
+                "{\"reason\":\"abcd\"}"})
+        void ly_do_sai_400(String body) throws Exception {
+            mvc.perform(json(BUSINESS, post(url), body)).andExpect(status().isBadRequest());
+            verify(campaigns, never()).stop(any(), any(), any());
+        }
+
+        @Test
+        void ly_do_qua_500_400() throws Exception {
+            mvc.perform(json(BUSINESS, post(url), "{\"reason\":\"" + "x".repeat(501) + "\"}"))
+                    .andExpect(status().isBadRequest());
+            verify(campaigns, never()).stop(any(), any(), any());
+        }
+
+        @Test
+        void khong_body_400_sai_role_403_khong_token_401() throws Exception {
+            mvc.perform(as(BUSINESS, post(url))).andExpect(status().isBadRequest());
+            mvc.perform(json(KOC, post(url), "{\"reason\":\"Dừng sớm\"}")).andExpect(status().isForbidden());
+            mvc.perform(post(url)).andExpect(status().isUnauthorized());
+        }
+
+        @Test
+        void con_task_cho_duyet_422() throws Exception {
+            when(campaigns.stop(any(), any(), any()))
+                    .thenThrow(new DomainRuleViolationException("Còn 1 nhiệm vụ đã nộp chờ duyệt"));
+            mvc.perform(json(BUSINESS, post(url), "{\"reason\":\"Dừng sớm\"}"))
+                    .andExpect(status().isUnprocessableEntity())
+                    .andExpect(jsonPath("$.detail").value("Còn 1 nhiệm vụ đã nộp chờ duyệt"));
         }
     }
 

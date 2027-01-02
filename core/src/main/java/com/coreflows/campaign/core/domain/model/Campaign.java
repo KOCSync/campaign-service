@@ -33,6 +33,8 @@ public class Campaign {
     private List<Kpi> kpis;
     private List<Milestone> milestones;
     private final AuditInfo audit;
+    /** Lý do Business dừng campaign đang chạy (ACTIVE → CANCELLED); null nếu không dừng giữa chừng. */
+    private String stopReason;
 
     private Campaign(UUID id, String code, UUID businessId, CampaignDetails details, CampaignStatus status,
                      Requirement requirement, List<ContentFormat> contentFormats, List<Kpi> kpis,
@@ -60,6 +62,16 @@ public class Campaign {
                                    Requirement requirement, List<ContentFormat> contentFormats, List<Kpi> kpis,
                                    List<Milestone> milestones, AuditInfo audit) {
         return new Campaign(id, code, businessId, details, status, requirement, contentFormats, kpis, milestones, audit);
+    }
+
+    /** Dung lai tu persistence, kem ly do dung campaign. */
+    public static Campaign restore(UUID id, String code, UUID businessId, CampaignDetails details, CampaignStatus status,
+                                   Requirement requirement, List<ContentFormat> contentFormats, List<Kpi> kpis,
+                                   List<Milestone> milestones, String stopReason, AuditInfo audit) {
+        Campaign c = new Campaign(id, code, businessId, details, status, requirement, contentFormats, kpis, milestones,
+                audit);
+        c.stopReason = stopReason;
+        return c;
     }
 
     public void updateDetails(CampaignDetails newDetails) {
@@ -148,6 +160,24 @@ public class Campaign {
         if (status == CampaignStatus.ACTIVE) {
             throw new DomainRuleViolationException("Cannot cancel an active campaign with KOC already onboarded");
         }
+        this.status = CampaignStatus.CANCELLED;
+    }
+
+    public static final int STOP_REASON_MIN = 5;
+    public static final int STOP_REASON_MAX = 500;
+
+    /**
+     * Business dung campaign dang chay truoc lich (ACTIVE → CANCELLED), bat buoc ly do 5..500 ky tu. KOC duoc tra theo
+     * phan nhiem vu da DONE (payment-service); task chua xong khong lam tiep duoc nua.
+     */
+    public void stop(String reason) {
+        requireStatus(CampaignStatus.ACTIVE);
+        String r = reason == null ? "" : reason.trim();
+        if (r.length() < STOP_REASON_MIN || r.length() > STOP_REASON_MAX) {
+            throw new DomainRuleViolationException("Lý do dừng chiến dịch phải dài " + STOP_REASON_MIN + "–"
+                    + STOP_REASON_MAX + " ký tự");
+        }
+        this.stopReason = r;
         this.status = CampaignStatus.CANCELLED;
     }
 
@@ -240,6 +270,10 @@ public class Campaign {
 
     public List<Milestone> getMilestones() {
         return milestones;
+    }
+
+    public String getStopReason() {
+        return stopReason;
     }
 
     public AuditInfo getAudit() {

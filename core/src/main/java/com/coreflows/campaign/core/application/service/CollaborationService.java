@@ -332,8 +332,11 @@ public class CollaborationService implements CollaborationUseCase {
             boolean legacyFixed = !isTaskWeighted(ctx.campaign())
                     && list.stream().allMatch(t -> t.getWeightPercent() == null);
             BigDecimal total = weightTotal(list, null);
+            // Campaign bị dừng / huỷ: không đòi tổng tỷ lệ = 100% — KOC nhận theo phần task DONE (task khác = 0%), tỷ
+            // lệ không chỉnh được nữa trên workspace huỷ nên đòi 100% sẽ kẹt chi trả mãi.
+            boolean cancelled = ctx.campaign().getStatus() == CampaignStatus.CANCELLED;
             // Dữ liệu cũ (giá cố định, chưa nhiệm vụ nào có tỷ lệ) vẫn chốt được — trả như trước: xong hết = 100%.
-            if (!legacyFixed && (list.stream().anyMatch(t -> t.getWeightPercent() == null)
+            if (!legacyFixed && !cancelled && (list.stream().anyMatch(t -> t.getWeightPercent() == null)
                     || total.compareTo(Task.FULL_WEIGHT) != 0)) {
                 throw new DomainRuleViolationException("Tổng tỷ lệ các nhiệm vụ phải đúng 100% (hiện tại "
                         + total.stripTrailingZeros().toPlainString() + "%)");

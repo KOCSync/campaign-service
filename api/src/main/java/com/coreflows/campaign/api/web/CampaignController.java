@@ -11,6 +11,7 @@ import com.coreflows.campaign.api.web.dto.Dtos.KpisRequest;
 import com.coreflows.campaign.api.web.dto.Dtos.MilestonesRequest;
 import com.coreflows.campaign.api.web.dto.Dtos.PageResponse;
 import com.coreflows.campaign.api.web.dto.Dtos.RequirementRequest;
+import com.coreflows.campaign.api.web.dto.Dtos.StopCampaignRequest;
 import com.coreflows.campaign.core.application.port.in.CampaignUseCase;
 import com.coreflows.campaign.core.application.port.in.CampaignUseCase.KpiCommand;
 import com.coreflows.campaign.core.application.port.in.CampaignUseCase.MilestoneCommand;
@@ -157,6 +158,18 @@ public class CampaignController {
     @PreAuthorize("hasRole('BUSINESS')")
     public CampaignResponse cancel(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
         var c = campaigns.cancel(JwtClaims.toActor(jwt), id);
+        return CampaignResponse.from(c, campaigns.acceptedKocQty(c.getId()));
+    }
+
+    /**
+     * Business dừng campaign đang chạy trước lịch (active → cancelled), bắt buộc lý do. KOC được trả theo phần nhiệm
+     * vụ đã hoàn thành; còn nhiệm vụ chờ duyệt thì 422. {@code /cancel} giữ nguyên cho campaign chưa chạy.
+     */
+    @PostMapping("/{id}/stop")
+    @PreAuthorize("hasRole('BUSINESS')")
+    public CampaignResponse stop(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id,
+                                 @Valid @RequestBody StopCampaignRequest request) {
+        var c = campaigns.stop(JwtClaims.toActor(jwt), id, request.reason());
         return CampaignResponse.from(c, campaigns.acceptedKocQty(c.getId()));
     }
 

@@ -10,6 +10,8 @@ import com.coreflows.campaign.core.application.port.out.Repositories.TaskReposit
 import com.coreflows.campaign.core.application.port.out.Repositories.WorkspaceRepositoryPort;
 import com.coreflows.campaign.core.application.port.out.OnboardingPorts.BusinessReviewPort;
 import com.coreflows.campaign.core.application.port.out.TransactionPort;
+import com.coreflows.campaign.core.application.port.out.IdentityInternalPort;
+import com.coreflows.campaign.core.application.port.out.NotificationPort;
 import com.coreflows.campaign.core.domain.exception.DomainRuleViolationException;
 import com.coreflows.campaign.core.domain.exception.NotFoundException;
 import com.coreflows.campaign.core.domain.exception.OperationNotPermittedException;
@@ -37,6 +39,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Consumer;
+import java.util.logging.Logger;
 import java.util.stream.Collectors;
 
 public class CampaignService implements CampaignUseCase {
@@ -50,6 +53,10 @@ public class CampaignService implements CampaignUseCase {
     private final Clock clock;
     /** Đếm task chờ duyệt khi kết thúc campaign; null (constructor cũ, test) thì bỏ qua kiểm tra. */
     private TaskRepositoryPort tasks;
+    /** Báo KOC khi Business dừng campaign; null (test) thì bỏ qua. */
+    private NotificationPort notification;
+    private IdentityInternalPort identity;
+    private static final Logger log = Logger.getLogger(CampaignService.class.getName());
 
     public CampaignService(CampaignRepositoryPort campaigns, InvitationRepositoryPort invitations,
                            WorkspaceRepositoryPort workspaces, TransactionPort tx, Clock clock) {
@@ -191,6 +198,78 @@ public class CampaignService implements CampaignUseCase {
             }
             return campaigns.save(campaign);
         });
+    }
+
+    @Override
+    public Campaign stop(Actor actor, UUID campaignId, String reason) {
+        List<Invitation> stoppedKocs = new java.util.ArrayList<>();
+        Campaign stopped = tx.inTransaction(() -> {
+            Campaign campaign = loadForUpdate(campaignId);
+            Access.requireOwner(actor, campaign);
+            // Khoá từng workspace (KOC nộp bài cũng khoá workspace) rồi mới đếm task chờ duyệt — như complete.
+            List<Workspace> list = workspaces.findByCampaignId(campaignId).stream()
+                    .map(w -> workspaces.findByIdForUpdate(w.getId()).orElse(w))
+                    .toList();
+            if (campaign.getStatus() == CampaignStatus.ACTIVE) { // sai trạng thái thì để stop() báo lỗi gốc
+                requireNoSubmitted(list);
+            }
+            campaign.stop(reason);
+            for (Invitation inv : invitations.findByCampaignId(campaignId)) {
+                boolean hadWorkspace = inv.getStatus() == InvitationStatus.ACCEPTED;
+                inv.cancel();
+                invitations.save(inv);
+                if (hadWorkspace) {
+                    stoppedKocs.add(inv);
+                }
+            }
+            for (Workspace workspace : list) {
+                workspace.close(true);
+                workspaces.save(workspace);
+            }
+            return campaigns.save(campaign);
+        });
+        stoppedKocs.forEach(inv -> notifyStopped(stopped, inv));
+        return stopped;
+    }
+
+    /** Sau commit: báo KOC đã nhận lời mời rằng campaign dừng (lỗi gửi chỉ ghi log). */
+    private void notifyStopped(Campaign campaign, Invitation inv) {
+        if (notification == null || identity == null) {
+            return;
+        }
+        try {
+            var koc = identity.userIdAndEmailByKocProfile(inv.getKocId());
+            if (koc == null || koc.userId() == null) {
+                return;
+            }
+            notification.notify(koc.userId(), "Chiến dịch đã dừng",
+                    "Doanh nghiệp đã dừng chiến dịch \"" + campaign.getDetails().name() + "\" trước lịch. Lý do: "
+                            + campaign.getStopReason() + ". Bạn được thanh toán theo phần nhiệm vụ đã hoàn thành.",
+                    "SYSTEM", koc.email(), Map.of("campaignId", campaign.getId().toString(),
+                            "invitationId", inv.getId().toString()));
+        } catch (Exception e) {
+            log.warning("Unable to notify KOC about stopped campaign " + campaign.getId() + ": "
+                    + e.getClass().getSimpleName());
+        }
+    }
+
+    /** Dừng campaign: còn task đã nộp chờ duyệt thì Business phải duyệt / yêu cầu sửa trước. */
+    private void requireNoSubmitted(List<Workspace> list) {
+        if (tasks == null || list.isEmpty()) {
+            return;
+        }
+        long submitted = tasks.findByWorkspaceIds(list.stream().map(Workspace::getId).toList()).stream()
+                .filter(t -> t.getStatus() == TaskStatus.SUBMITTED).count();
+        if (submitted > 0) {
+            throw new DomainRuleViolationException("Còn " + submitted
+                    + " nhiệm vụ đã nộp chờ duyệt — duyệt hoặc yêu cầu sửa trước khi dừng chiến dịch");
+        }
+    }
+
+    /** Gắn kênh thông báo cho KOC khi dừng campaign (wiring Spring). */
+    public void setNotifications(NotificationPort notification, IdentityInternalPort identity) {
+        this.notification = notification;
+        this.identity = identity;
     }
 
     @Override

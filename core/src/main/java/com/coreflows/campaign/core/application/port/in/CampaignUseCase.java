@@ -46,6 +46,13 @@ public interface CampaignUseCase {
     /** → cancelled, huỷ mọi workspace. */
     Campaign cancel(Actor actor, UUID campaignId);
 
+    /**
+     * Business dừng campaign đang chạy trước lịch: active → cancelled (bắt buộc lý do 5..500 ký tự). Chặn khi còn
+     * nhiệm vụ đã nộp chờ duyệt. Workspace → cancelled, lời mời chờ / đã nhận → cancelled; KOC được trả theo phần
+     * nhiệm vụ đã DONE (payment-service).
+     */
+    Campaign stop(Actor actor, UUID campaignId, String reason);
+
     /** BR-1.4: đổi ngân sách khi active, luôn ghi log. */
     BudgetChange changeBudget(Actor actor, UUID campaignId, BigDecimal newBudget, String reason);
 
