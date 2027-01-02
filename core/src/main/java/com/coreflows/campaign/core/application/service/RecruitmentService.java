@@ -9,6 +9,8 @@ import com.coreflows.campaign.core.application.port.out.Repositories.InvitationR
 import com.coreflows.campaign.core.application.port.out.Repositories.WorkspaceRepositoryPort;
 import com.coreflows.campaign.core.application.port.out.OnboardingPorts.KocEligibilityPort;
 import com.coreflows.campaign.core.application.port.out.TransactionPort;
+import com.coreflows.campaign.core.application.port.out.IdentityInternalPort;
+import com.coreflows.campaign.core.application.port.out.NotificationPort;
 import com.coreflows.campaign.core.domain.exception.ConflictException;
 import com.coreflows.campaign.core.domain.exception.DomainRuleViolationException;
 import com.coreflows.campaign.core.domain.exception.NotFoundException;
@@ -22,7 +24,9 @@ import com.coreflows.campaign.core.domain.model.Workspace;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.logging.Logger;
 
 public class RecruitmentService implements RecruitmentUseCase {
 
@@ -42,12 +46,10 @@ public class RecruitmentService implements RecruitmentUseCase {
     private final WorkspaceRepositoryPort workspaces;
     private final TransactionPort tx;
     private final Clock clock;
-    /** Hạn mức một lệnh chi PayOS: KOC thực nhận (sau phí nền tảng) tối đa — = PAYOUT_MAX_AMOUNT của payment-service. */
-    private long maxPayoutAmount = DEFAULT_MAX_PAYOUT_AMOUNT;
-
-    public static final long DEFAULT_MAX_PAYOUT_AMOUNT = 50_000_000L;
-    /** Phí nền tảng (%) payment-service giữ lại khi chi cho KOC. */
-    public static final long PLATFORM_FEE_PERCENT = 10;
+    /** Báo KOC khi Business huỷ lời mời; null (test) thì bỏ qua. */
+    private NotificationPort notification;
+    private IdentityInternalPort identity;
+    private static final Logger log = Logger.getLogger(RecruitmentService.class.getName());
 
     public RecruitmentService(CampaignRepositoryPort campaigns, InvitationRepositoryPort invitations,
                               WorkspaceRepositoryPort workspaces, TransactionPort tx, Clock clock,
@@ -60,35 +62,10 @@ public class RecruitmentService implements RecruitmentUseCase {
         this.clock = clock;
     }
 
-    /** Cấu hình {@code campaign.invitation.max-payout-amount}; > 0. */
-    public void setMaxPayoutAmount(long maxPayoutAmount) {
-        if (maxPayoutAmount < 1) {
-            throw new IllegalArgumentException("campaign.invitation.max-payout-amount phải > 0");
-        }
-        this.maxPayoutAmount = maxPayoutAmount;
-    }
-
-    /** KOC thực nhận sau phí nền tảng, làm tròn xuống đồng — cùng công thức payment-service. */
-    static long netAmount(long fee) {
-        return Math.multiplyExact(fee, 100L - PLATFORM_FEE_PERCENT) / 100;
-    }
-
-    /** Thù lao lớn nhất mà KOC thực nhận (sau phí) vẫn không vượt hạn mức một lệnh chi. */
-    public static long maxOfferedFee(long maxPayoutAmount) {
-        return ((maxPayoutAmount + 1) * 100 - 1) / (100 - PLATFORM_FEE_PERCENT);
-    }
-
-    /**
-     * Chặn từ gốc lời mời mà sau này không chi được: PayOS giới hạn số tiền mỗi lệnh chi theo tài khoản merchant
-     * (lỗi "Vượt hạn mức tối đa/lần"), payment-service chi một lần cho mỗi lời mời.
-     */
-    private void requireWithinPayoutLimit(long offeredFee) {
-        // So với thù lao tối đa (tương đương netAmount(fee) > max) — không tràn số với offeredFee rất lớn.
-        if (offeredFee > maxOfferedFee(maxPayoutAmount)) {
-            throw new DomainRuleViolationException("Thù lao tối đa một lời mời là " + maxOfferedFee(maxPayoutAmount)
-                    + "đ (KOC thực nhận sau phí " + PLATFORM_FEE_PERCENT + "% không vượt hạn mức một lệnh chi "
-                    + maxPayoutAmount + "đ)");
-        }
+    /** Gắn kênh thông báo cho KOC khi Business huỷ lời mời (wiring Spring). */
+    public void setNotifications(NotificationPort notification, IdentityInternalPort identity) {
+        this.notification = notification;
+        this.identity = identity;
     }
 
     @Override
@@ -96,7 +73,6 @@ public class RecruitmentService implements RecruitmentUseCase {
         // BR-0.1: chỉ mời KOC có hồ sơ đầy đủ + ít nhất 1 tài khoản MXH đã xác minh.
         // Gọi koc-service TRƯỚC transaction để không giữ khoá dòng campaign trong lúc chờ mạng.
         Access.requireBusiness(actor);
-        requireWithinPayoutLimit(offeredFee);
         if (!kocEligibility.isEligible(kocId)) {
             throw new DomainRuleViolationException(
                     "KOC requires approved KYC, a complete profile and a verified social account");
@@ -106,9 +82,11 @@ public class RecruitmentService implements RecruitmentUseCase {
                     .orElseThrow(() -> new NotFoundException("Campaign", campaignId));
             Access.requireOwner(actor, campaign);
             if (!campaign.isRecruiting()) {
-                throw new DomainRuleViolationException("Campaign is not recruiting (status " +
-                        campaign.getStatus().code() + ")");
+                throw new DomainRuleViolationException("Chỉ mời KOC khi chiến dịch đang tuyển KOC (trạng thái hiện tại "
+                        + campaign.getStatus().code() + ")");
             }
+            // Thù lao tối thiểu chốt lúc tạo campaign; campaign cũ (null) không kiểm.
+            campaign.requireOfferedFeeAtLeastMin(offeredFee);
             if (invitations.existsOpen(campaignId, kocId)) {
                 throw new ConflictException("KOC already has an open invitation for this campaign");
             }
@@ -144,18 +122,23 @@ public class RecruitmentService implements RecruitmentUseCase {
 
     @Override
     public Workspace accept(Actor actor, UUID invitationId) {
+        // campaign / KOC của lời mời không đổi: kiểm quyền + gọi koc-service trước khi khoá campaign.
+        Invitation first = load(invitationId);
+        Access.requireKoc(actor, first);
+        if (!kocEligibility.isEligible(first.getKocId())) {
+            throw new DomainRuleViolationException(
+                    "KOC requires approved KYC, a complete profile and a verified social account");
+        }
+        UUID campaignId = first.getCampaignId();
         return tx.inTransaction(() -> {
+            // Khoá campaign để 2 KOC accept cùng lúc không vượt required_koc_qty (BR-2.5). Đọc lời mời SAU khoá: Business
+            // huỷ lời mời / start campaign cũng khoá campaign, nên không accept đè lời mời vừa bị huỷ.
+            Campaign campaign = campaigns.findByIdForUpdate(campaignId)
+                    .orElseThrow(() -> new NotFoundException("Campaign", campaignId));
             Invitation invitation = load(invitationId);
-            Access.requireKoc(actor, invitation);
-            if (!kocEligibility.isEligible(invitation.getKocId())) {
-                throw new DomainRuleViolationException(
-                        "KOC requires approved KYC, a complete profile and a verified social account");
-            }
-            // Khoá campaign để 2 KOC accept cùng lúc không vượt required_koc_qty (BR-2.5)
-            Campaign campaign = campaigns.findByIdForUpdate(invitation.getCampaignId())
-                    .orElseThrow(() -> new NotFoundException("Campaign", invitation.getCampaignId()));
             if (!campaign.isRecruiting()) {
-                throw new DomainRuleViolationException("Campaign is no longer recruiting");
+                throw new DomainRuleViolationException(
+                        "Chiến dịch không còn tuyển KOC (trạng thái " + campaign.getStatus().code() + ")");
             }
             long accepted = invitations.countByCampaignIdAndStatus(campaign.getId(), InvitationStatus.ACCEPTED);
             Integer slots = campaign.getDetails().requiredKocQty();
@@ -170,12 +153,64 @@ public class RecruitmentService implements RecruitmentUseCase {
 
     @Override
     public Invitation decline(Actor actor, UUID invitationId) {
+        Invitation first = load(invitationId);
+        Access.requireKoc(actor, first);
+        UUID campaignId = first.getCampaignId();
         return tx.inTransaction(() -> {
+            // Khoá campaign như accept / huỷ / start để không ghi đè trạng thái lời mời lẫn nhau.
+            campaigns.findByIdForUpdate(campaignId).orElseThrow(() -> new NotFoundException("Campaign", campaignId));
             Invitation invitation = load(invitationId);
-            Access.requireKoc(actor, invitation);
             invitation.decline(clock.instant());
             return invitations.save(invitation);
         });
+    }
+
+    /** Business chủ campaign huỷ lời mời KOC chưa trả lời (chỉ PENDING). */
+    @Override
+    public Invitation cancel(Actor actor, UUID invitationId) {
+        Access.requireBusiness(actor);
+        Campaign[] owner = new Campaign[1];
+        UUID campaignId = load(invitationId).getCampaignId(); // campaign của lời mời không đổi
+        Invitation cancelled = tx.inTransaction(() -> {
+            // Khoá campaign TRƯỚC rồi mới đọc lời mời (KOC accept / start campaign cũng khoá campaign) để không huỷ đè
+            // lời mời vừa được nhận.
+            Campaign campaign = campaigns.findByIdForUpdate(campaignId)
+                    .orElseThrow(() -> new NotFoundException("Campaign", campaignId));
+            Access.requireOwner(actor, campaign);
+            Invitation fresh = load(invitationId);
+            fresh.revoke(clock.instant());
+            owner[0] = campaign;
+            return invitations.save(fresh);
+        });
+        notifyRevoked(owner[0], cancelled, "Doanh nghiệp đã huỷ lời mời");
+        return cancelled;
+    }
+
+    /** Sau commit: báo KOC lời mời bị huỷ (lỗi gửi chỉ ghi log). */
+    private void notifyRevoked(Campaign campaign, Invitation inv, String reason) {
+        notifyInvitationCancelled(notification, identity, campaign, inv, reason);
+    }
+
+    /** Dùng chung cho huỷ bởi Business và huỷ tự động khi campaign bắt đầu. */
+    static void notifyInvitationCancelled(NotificationPort notification, IdentityInternalPort identity,
+                                          Campaign campaign, Invitation inv, String reason) {
+        if (notification == null || identity == null) {
+            return;
+        }
+        try {
+            var koc = identity.userIdAndEmailByKocProfile(inv.getKocId());
+            if (koc == null || koc.userId() == null) {
+                return;
+            }
+            notification.notify(koc.userId(), "Lời mời đã bị huỷ",
+                    "Lời mời tham gia chiến dịch \"" + campaign.getDetails().name() + "\" đã bị huỷ. Lý do: "
+                            + reason + ".",
+                    "SYSTEM", koc.email(), Map.of("campaignId", campaign.getId().toString(),
+                            "invitationId", inv.getId().toString()));
+        } catch (Exception e) {
+            log.warning("Unable to notify KOC about cancelled invitation " + inv.getId() + ": "
+                    + e.getClass().getSimpleName());
+        }
     }
 
     @Override

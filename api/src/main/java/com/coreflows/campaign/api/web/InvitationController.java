@@ -104,6 +104,15 @@ public class InvitationController {
         return WorkspaceResponse.from(collaboration.get(JwtClaims.toActor(jwt), workspace.getId()));
     }
 
+    /** Business chủ campaign huỷ lời mời KOC chưa trả lời (chỉ PENDING). */
+    @PostMapping("/invitations/{id}/cancel")
+    @PreAuthorize("hasRole('BUSINESS')")
+    public InvitationResponse cancel(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
+        Invitation invitation = recruitment.cancel(JwtClaims.toActor(jwt), id);
+        return InvitationResponse.from(invitation, null,
+                recruitment.campaignHasAvailableSlots(invitation.getCampaignId()));
+    }
+
     @PostMapping("/invitations/{id}/decline")
     @PreAuthorize("hasRole('KOC')")
     public InvitationResponse decline(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {

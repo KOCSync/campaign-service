@@ -149,7 +149,7 @@ public final class Dtos {
                                    LocalDate startDate, LocalDate endDate, RequirementResponse requirement,
                                    List<String> contentFormats, List<String> targetPlatforms, List<KpiResponse> kpis,
                                    List<MilestoneResponse> milestones, int acceptedKocQty, String stopReason,
-                                   Audit audit) {
+                                   Long minFeePerKoc, Audit audit) {
 
         public static CampaignResponse from(Campaign c, int acceptedKocQty) {
             CampaignDetails d = c.getDetails();
@@ -163,6 +163,7 @@ public final class Dtos {
                             m.weightPercent())).toList(),
                     acceptedKocQty,
                     c.getStopReason(),
+                    c.getMinFeePerKoc(),
                     Audit.from(c.getAudit()));
         }
     }

@@ -215,7 +215,7 @@ class LifecycleEdgeCaseTest {
     void finishedAndRecruitingFlags() {
         assertThat(campaign(CampaignStatus.COMPLETED).isFinished()).isTrue();
         assertThat(campaign(CampaignStatus.ACTIVE).isFinished()).isFalse();
-        assertThat(campaign(CampaignStatus.ACTIVE).isRecruiting()).isTrue();
+        assertThat(campaign(CampaignStatus.ACTIVE).isRecruiting()).isFalse(); // đã start thì không mời thêm KOC
         assertThat(campaign(CampaignStatus.READY_TO_RECRUIT).isRecruiting()).isTrue();
         assertThat(campaign(CampaignStatus.DRAFT).isRecruiting()).isFalse();
         assertThat(campaign(CampaignStatus.COMPLETED).isRecruiting()).isFalse();

@@ -32,6 +32,9 @@ public interface RecruitmentUseCase {
 
     Invitation decline(Actor actor, UUID invitationId);
 
+    /** Business chủ campaign huỷ lời mời KOC chưa trả lời (PENDING → CANCELLED). */
+    Invitation cancel(Actor actor, UUID invitationId);
+
     /** Job hệ thống — số lời mời vừa chuyển expired. */
     int expireOverdueInvitations();
 }

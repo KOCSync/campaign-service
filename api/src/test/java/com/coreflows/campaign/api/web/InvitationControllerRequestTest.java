@@ -300,4 +300,36 @@ class InvitationControllerRequestTest extends ApiRequestTestBase {
             mvc.perform(as(KOC, post(url))).andExpect(status().isNotFound());
         }
     }
+
+    // ============================================================ POST /invitations/{id}/cancel
+    @Nested
+    @DisplayName("POST /invitations/{id}/cancel — Business huỷ lời mời PENDING")
+    class Cancel {
+
+        private final String url = "/api/v1/invitations/" + ID + "/cancel";
+
+        @Test
+        void happy_200() throws Exception {
+            when(recruitment.cancel(any(), any())).thenReturn(Fixtures.invitation());
+            mvc.perform(as(BUSINESS, post(url))).andExpect(status().isOk()).andExpect(jsonPath("$.id").exists());
+        }
+
+        @Test
+        void khong_phai_pending_422_khong_phai_chu_403_khong_co_404() throws Exception {
+            when(recruitment.cancel(any(), any()))
+                    .thenThrow(new DomainRuleViolationException("Chỉ huỷ được lời mời đang chờ"))
+                    .thenThrow(new com.coreflows.campaign.core.domain.exception.OperationNotPermittedException("x"))
+                    .thenThrow(new NotFoundException("Invitation", ID));
+            mvc.perform(as(BUSINESS, post(url))).andExpect(status().isUnprocessableEntity());
+            mvc.perform(as(BUSINESS, post(url))).andExpect(status().isForbidden());
+            mvc.perform(as(BUSINESS, post(url))).andExpect(status().isNotFound());
+        }
+
+        @Test
+        void sai_role_403_khong_token_401_id_sai_400() throws Exception {
+            mvc.perform(as(KOC, post(url))).andExpect(status().isForbidden());
+            mvc.perform(post(url)).andExpect(status().isUnauthorized());
+            mvc.perform(as(BUSINESS, post("/api/v1/invitations/not-a-uuid/cancel"))).andExpect(status().isBadRequest());
+        }
+    }
 }

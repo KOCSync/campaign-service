@@ -119,6 +119,7 @@ CampaignPersistenceAdapter(CampaignJpaRepository campaigns, RequirementJpaReposi
         e.setTargetPlatforms(d.platforms() == null ? null : String.join(",", d.platforms()));
         e.setStatus(campaign.getStatus().code());
         e.setStopReason(campaign.getStopReason());
+        e.setMinFeePerKoc(campaign.getMinFeePerKoc());
         campaigns.save(e);
 
         Requirement req = campaign.getRequirement();
@@ -209,7 +210,7 @@ CampaignPersistenceAdapter(CampaignJpaRepository campaigns, RequirementJpaReposi
                 e.getStartDate(), e.getEndDate(), toPlatforms(e.getTargetPlatforms()));
         return Campaign.restore(e.getId(), e.getCode(), e.getBusinessId(), details,
                 CampaignStatus.fromCode(e.getStatus()), requirement, contentFormats, kpiList, milestoneList,
-                e.getStopReason(), e.toAuditInfo());
+                e.getStopReason(), e.getMinFeePerKoc(), e.toAuditInfo());
     }
 
     private BudgetChange toDomain(BudgetChangeJpaEntity e) {

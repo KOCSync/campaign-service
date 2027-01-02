@@ -57,6 +57,14 @@ public class CampaignService implements CampaignUseCase {
     private NotificationPort notification;
     private IdentityInternalPort identity;
     private static final Logger log = Logger.getLogger(CampaignService.class.getName());
+    /** Thù lao tối thiểu mỗi KOC (campaign.invitation.min-fee-per-koc) — chốt vào campaign lúc tạo. */
+    private long minFeePerKoc = DEFAULT_MIN_FEE_PER_KOC;
+    /** Trần ngân sách một campaign (campaign.budget.max). */
+    private BigDecimal maxBudget = BigDecimal.valueOf(DEFAULT_MAX_BUDGET);
+    public static final long DEFAULT_MIN_FEE_PER_KOC = 100_000L;
+    public static final long DEFAULT_MAX_BUDGET = 1_000_000_000L;
+    /** Lý do hệ thống khi huỷ lời mời chưa trả lời lúc campaign bắt đầu. */
+    public static final String STARTED_CANCEL_REASON = "Chiến dịch đã bắt đầu";
 
     public CampaignService(CampaignRepositoryPort campaigns, InvitationRepositoryPort invitations,
                            WorkspaceRepositoryPort workspaces, TransactionPort tx, Clock clock) {
@@ -81,16 +89,41 @@ public class CampaignService implements CampaignUseCase {
         this.tasks = tasks;
     }
 
+    /** Cấu hình {@code campaign.invitation.min-fee-per-koc}; > 0. Chỉ áp cho campaign tạo sau khi đổi. */
+    public void setMinFeePerKoc(long minFeePerKoc) {
+        if (minFeePerKoc < 1) {
+            throw new IllegalArgumentException("campaign.invitation.min-fee-per-koc phải > 0");
+        }
+        this.minFeePerKoc = minFeePerKoc;
+    }
+
+    /** Cấu hình {@code campaign.budget.max}; > 0. */
+    public void setMaxBudget(long maxBudget) {
+        if (maxBudget < 1) {
+            throw new IllegalArgumentException("campaign.budget.max phải > 0");
+        }
+        this.maxBudget = BigDecimal.valueOf(maxBudget);
+    }
+
+    /** Ngân sách campaign không vượt trần cấu hình. */
+    private void requireMaxBudget(BigDecimal budget) {
+        if (budget != null && budget.compareTo(maxBudget) > 0) {
+            throw new DomainRuleViolationException("Ngân sách tối đa một chiến dịch là " + maxBudget.toPlainString()
+                    + "đ");
+        }
+    }
+
     @Override
     public Campaign create(Actor actor, CampaignDetails details) {
         Access.requireBusiness(actor);
+        requireMaxBudget(details == null ? null : details.budget());
         // FC5 Business Review: ho so cong ty chua duoc Admin duyet thi chua tao duoc campaign
         if (!businessReview.isApproved(actor.businessProfileId())) {
             throw new DomainRuleViolationException(
                     "Business profile is not approved yet - campaigns can be created after admin approval");
         }
         String code = CampaignCodeGenerator.generate(c -> campaigns.existsByCode(c));
-        return campaigns.save(Campaign.draft(actor.businessProfileId(), code, details));
+        return campaigns.save(Campaign.draft(actor.businessProfileId(), code, details, minFeePerKoc));
     }
     @Override
     public Campaign get(Actor actor, UUID campaignId) {
@@ -130,6 +163,7 @@ public class CampaignService implements CampaignUseCase {
 
     @Override
     public Campaign updateDetails(Actor actor, UUID campaignId, CampaignDetails details) {
+        requireMaxBudget(details == null ? null : details.budget());
         return mutate(actor, campaignId, c -> c.updateDetails(details));
     }
 
@@ -165,10 +199,30 @@ public class CampaignService implements CampaignUseCase {
         return mutate(actor, campaignId, Campaign::submitForRecruitment);
     }
 
+    /**
+     * Start campaign (READY_TO_RECRUIT → ACTIVE): cùng transaction huỷ mọi lời mời KOC chưa trả lời (PENDING) — sau khi
+     * chạy không thêm KOC nữa. Lời mời đã nhận (ACCEPTED) giữ nguyên. Báo KOC bị huỷ sau commit.
+     */
     @Override
     public Campaign activate(Actor actor, UUID campaignId) {
-        return mutate(actor, campaignId,
-                c -> c.activate(workspaces.existsConfirmedAgreementForCampaign(c.getId())));
+        List<Invitation> revoked = new java.util.ArrayList<>();
+        Campaign activated = tx.inTransaction(() -> {
+            Campaign campaign = loadForUpdate(campaignId);
+            Access.requireOwner(actor, campaign);
+            campaign.activate(workspaces.existsConfirmedAgreementForCampaign(campaign.getId()));
+            java.time.Instant now = clock.instant();
+            for (Invitation inv : invitations.findByCampaignId(campaignId)) {
+                if (inv.getStatus() == InvitationStatus.PENDING) {
+                    inv.revoke(now);
+                    invitations.save(inv);
+                    revoked.add(inv);
+                }
+            }
+            return campaigns.save(campaign);
+        });
+        revoked.forEach(inv -> RecruitmentService.notifyInvitationCancelled(notification, identity, activated, inv,
+                STARTED_CANCEL_REASON));
+        return activated;
     }
 
     @Override
@@ -277,6 +331,7 @@ public class CampaignService implements CampaignUseCase {
         return tx.inTransaction(() -> {
             Campaign campaign = loadForUpdate(campaignId);
             Access.requireOwner(actor, campaign);
+            requireMaxBudget(newBudget);
             BudgetChange change = campaign.changeBudget(newBudget, reason);
             campaigns.save(campaign);
             return campaigns.saveBudgetChange(change);
