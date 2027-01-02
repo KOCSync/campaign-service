@@ -462,6 +462,17 @@ class CollaborationEdgeCaseTest {
     }
 
     @Test
+    void jobSkipsTasksOfStoppedCampaignWorkspace() {
+        var service = service(PaymentModel.FIXED);
+        Task pendingLate = Task.create(workspace.getId(), "P", null, now.minusSeconds(1));
+        tasks.add(pendingLate);
+        workspace.close(true); // campaign bị dừng
+        assertThat(service.flagOverdueTasks()).isZero();
+        assertThat(pendingLate.getStatus()).isEqualTo(TaskStatus.PENDING);
+        assertThat(notified).isEmpty();
+    }
+
+    @Test
     void jobWithNoCandidatesFlagsNothing() {
         var service = service(PaymentModel.FIXED);
         assertThat(service.flagOverdueTasks()).isZero();

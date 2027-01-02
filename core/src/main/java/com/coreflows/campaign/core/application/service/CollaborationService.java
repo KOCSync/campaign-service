@@ -522,7 +522,9 @@ public class CollaborationService implements CollaborationUseCase {
             // sẽ chặn chi trả vĩnh viễn, và phần chốt đã tính task này 0%).
             Context fresh = loadForUpdate(task.getWorkspaceId());
             Access.requireParticipant(actor, fresh.campaign(), fresh.invitation());
-            fresh.workspace().requireScoresOpen();
+            // Workspace huỷ (campaign bị dừng) vẫn ghi nhận bản nháp đã được duyệt trước khi chốt điểm: nộp / duyệt là
+            // 2 lệnh gọi riêng, chặn ở đây thì KOC mất tiền phần Business đã duyệt.
+            fresh.workspace().requireScoringOpen();
             task.completeApprovedDraft();
             return tasks.save(task);
         });
@@ -584,7 +586,10 @@ public class CollaborationService implements CollaborationUseCase {
             Instant now = clock.instant();
             int flagged = 0;
             for (Task task : tasks.findOverdueCandidates(now)) {
-                if (task.markOverdueIfLate(now)) {
+                // Campaign đã dừng / kết thúc: task không làm tiếp được → không gắn cờ / báo quá hạn.
+                boolean workspaceActive = workspaces.findById(task.getWorkspaceId())
+                        .map(w -> w.getStatus() == WorkspaceStatus.ACTIVE).orElse(true);
+                if (workspaceActive && task.markOverdueIfLate(now)) {
                     tasks.save(task);
                     notifyTaskOverdue(task);
                     flagged++;
