@@ -5,6 +5,7 @@ import com.coreflows.campaign.core.application.port.in.CollaborationUseCase;
 import com.coreflows.campaign.core.application.port.in.RecruitmentUseCase;
 import com.coreflows.campaign.core.application.port.in.ScoringUseCase;
 import com.coreflows.campaign.core.application.port.in.StatsUseCase;
+import com.coreflows.campaign.core.application.port.in.CampaignStatusQuery;
 import com.coreflows.campaign.core.application.service.CampaignService;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -73,6 +74,8 @@ abstract class ApiRequestTestBase {
     ScoringUseCase scoring;
     @MockitoBean
     StatsUseCase stats;
+    @MockitoBean
+    CampaignStatusQuery campaignStatuses;
 
     @BeforeEach
     void stubJwt() {
