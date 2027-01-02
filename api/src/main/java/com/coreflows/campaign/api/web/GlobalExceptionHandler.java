@@ -1,6 +1,7 @@
 package com.coreflows.campaign.api.web;
 
 import com.coreflows.campaign.core.domain.exception.ConflictException;
+import com.coreflows.campaign.core.domain.exception.DependencyUnavailableException;
 import com.coreflows.campaign.core.domain.exception.DomainException;
 import com.coreflows.campaign.core.domain.exception.DomainRuleViolationException;
 import com.coreflows.campaign.core.domain.exception.NotFoundException;
@@ -21,7 +22,8 @@ public class GlobalExceptionHandler {
             NotFoundException.class, HttpStatus.NOT_FOUND,
             OperationNotPermittedException.class, HttpStatus.FORBIDDEN,
             ConflictException.class, HttpStatus.CONFLICT,
-            DomainRuleViolationException.class, HttpStatus.UNPROCESSABLE_ENTITY);
+            DomainRuleViolationException.class, HttpStatus.UNPROCESSABLE_ENTITY,
+            DependencyUnavailableException.class, HttpStatus.SERVICE_UNAVAILABLE);
 
     @ExceptionHandler(DomainException.class)
     ProblemDetail handleDomain(DomainException e) {

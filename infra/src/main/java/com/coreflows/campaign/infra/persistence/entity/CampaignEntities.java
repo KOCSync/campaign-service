@@ -71,6 +71,10 @@ public final class CampaignEntities {
         @Column(name = "min_fee_per_koc")
         private Long minFeePerKoc;
 
+        /** Thời điểm chuyển COMPLETED; null = chưa hoàn thành / dữ liệu cũ. */
+        @Column(name = "completed_at")
+        private java.time.Instant completedAt;
+
         public CampaignJpaEntity(UUID id, UUID businessId) {
             this.id = id;
             this.businessId = businessId;

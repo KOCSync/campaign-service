@@ -313,6 +313,12 @@ class WorkspaceControllerRequestTest extends ApiRequestTestBase {
             mvc.perform(as(BUSINESS, delete(TASK))).andExpect(status().isUnprocessableEntity());
             doThrow(new NotFoundException("Task", ID)).when(collaboration).deleteTask(any(), any());
             mvc.perform(as(BUSINESS, delete(TASK))).andExpect(status().isNotFound());
+            // Không hỏi được content-service task đã có bản nháp chưa → 503 kèm message.
+            doThrow(new com.coreflows.campaign.core.domain.exception.DependencyUnavailableException(
+                    "Chưa kiểm tra được bản nháp của nhiệm vụ, thử lại sau")).when(collaboration).deleteTask(any(), any());
+            mvc.perform(as(BUSINESS, delete(TASK))).andExpect(status().isServiceUnavailable())
+                    .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.detail")
+                            .value("Chưa kiểm tra được bản nháp của nhiệm vụ, thử lại sau"));
         }
 
         @Test

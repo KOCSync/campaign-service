@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+            https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <changeSet id="20270102230000-add-column-campaigns-completed_at" author="PhamPhucThien">
+        <preConditions onFail="MARK_RAN">
+            <tableExists tableName="campaigns"/>
+            <not><columnExists tableName="campaigns" columnName="completed_at"/></not>
+        </preConditions>
+        <comment>Thời điểm campaign chuyển COMPLETED, mốc tính grace chốt KPI (CAMPAIGN_KPI_SETTLE_GRACE). NULL = chưa hoàn thành hoặc hoàn thành trước khi có cột (service fallback updated_at).</comment>
+        <sql>
+            ALTER TABLE campaigns ADD COLUMN completed_at timestamptz;
+        </sql>
+        <rollback>
+            <sql>ALTER TABLE campaigns DROP COLUMN completed_at;</sql>
+        </rollback>
+    </changeSet>
+
+</databaseChangeLog>

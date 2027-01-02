@@ -83,11 +83,13 @@ public class UseCaseConfig {
                                               Clock clock,
                                               com.coreflows.campaign.core.application.port.out.ApprovedDraftLookupPort approvedDrafts,
                                               com.coreflows.campaign.core.application.port.out.TaskRevisionRepositoryPort revisions,
+                                              com.coreflows.campaign.core.application.port.out.TaskDraftLookupPort taskDrafts,
                                               @org.springframework.beans.factory.annotation.Value("${campaign.kpi.settle-grace:10d}")
                                               java.time.Duration kpiSettleGrace) {
         CollaborationService service = new CollaborationService(campaigns, invitations, workspaces, tasks, messages, tx,
                 identity, notification, clock, approvedDrafts, revisions);
         service.setKpiSettleGrace(kpiSettleGrace);
+        service.setTaskDrafts(taskDrafts);
         return service;
     }
 }

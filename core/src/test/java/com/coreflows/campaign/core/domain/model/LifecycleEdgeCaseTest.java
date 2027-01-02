@@ -181,7 +181,7 @@ class LifecycleEdgeCaseTest {
     @EnumSource(value = CampaignStatus.class, names = "ACTIVE", mode = EnumSource.Mode.EXCLUDE)
     void completeOnlyFromActive(CampaignStatus from) {
         Campaign c = campaign(from);
-        assertThatThrownBy(c::complete).isInstanceOf(DomainRuleViolationException.class);
+        assertThatThrownBy(() -> c.complete(java.time.Instant.EPOCH)).isInstanceOf(DomainRuleViolationException.class);
         assertThat(c.getStatus()).isEqualTo(from);
     }
 

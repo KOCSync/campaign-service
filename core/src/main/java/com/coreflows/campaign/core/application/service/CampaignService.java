@@ -537,7 +537,7 @@ public class CampaignService implements CampaignUseCase {
                 if (campaign.getStatus() == CampaignStatus.ACTIVE) { // sai trạng thái thì để complete() báo lỗi gốc
                     requireReadyToComplete(campaign, list);
                 }
-                campaign.complete();
+                campaign.complete(clock.instant());
             }
             for (Workspace workspace : list) {
                 workspace.close(cancelled);
