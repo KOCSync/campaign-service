@@ -750,4 +750,45 @@ class CampaignControllerRequestTest extends ApiRequestTestBase {
             mvc.perform(get(BASE + "/bad/budget-changes")).andExpect(status().isUnauthorized());
         }
     }
+
+    // ============================================================ số/boolean vào field chuỗi
+    @Nested
+    @DisplayName("Số hoặc boolean vào field String → 400 (không tự đổi thành chuỗi)")
+    class KhongEpSoThanhChuoi {
+
+        @ParameterizedTest(name = "POST /campaigns: {0}")
+        @ValueSource(strings = {
+                "{\"name\":123}",
+                "{\"name\":1.5}",
+                "{\"name\":true}",
+                "{\"name\":\"A\",\"objective\":false}",
+                "{\"name\":\"A\",\"platforms\":[\"tiktok\",1]}"
+        })
+        void tao_campaign_400(String body) throws Exception {
+            mvc.perform(json(BUSINESS, post(BASE), body)).andExpect(status().isBadRequest());
+            verifyNoInteractions(campaigns);
+        }
+
+        @Test
+        void kpi_ten_la_so_400() throws Exception {
+            mvc.perform(json(BUSINESS, put(BASE + "/" + ID + "/kpis"), "{\"kpis\":[{\"kpiName\":1,\"targetValue\":10}]}"))
+                    .andExpect(status().isBadRequest());
+            verify(campaigns, never()).replaceKpis(any(), any(), anyList());
+        }
+
+        @ParameterizedTest(name = "stop reason: {0}")
+        @ValueSource(strings = {"{\"reason\":12345}", "{\"reason\":true}"})
+        void dung_campaign_400(String body) throws Exception {
+            mvc.perform(json(BUSINESS, post(BASE + "/" + ID + "/stop"), body)).andExpect(status().isBadRequest());
+            verify(campaigns, never()).stop(any(), any(), any());
+        }
+
+        @Test
+        void chuoi_vao_field_so_van_nhan() throws Exception {
+            mvc.perform(json(BUSINESS, post(BASE), "{\"name\":\"123\",\"budget\":\"10000000\",\"requiredKocQty\":\"3\"}"))
+                    .andExpect(status().isCreated());
+            mvc.perform(json(BUSINESS, post(BASE + "/" + ID + "/budget-changes"), "{\"newBudget\":\"200\",\"reason\":\"Tăng\"}"))
+                    .andExpect(status().isCreated());
+        }
+    }
 }
