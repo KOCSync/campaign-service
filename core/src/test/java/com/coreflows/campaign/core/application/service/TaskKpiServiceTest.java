@@ -359,14 +359,44 @@ class TaskKpiServiceTest {
     }
 
     @Test
-    void pendingTaskDeleteDoesNotAskContent() {
+    void pendingTaskWithKocDraftCannotBeDeleted() {
+        var service = service(PaymentModel.TASK_WEIGHTED);
+        Task pending = service.createTask(business, workspace.getId(), "A", null, deadline(), new BigDecimal("50"));
+        draftLookup = id -> true;
+        assertThatThrownBy(() -> service.deleteTask(business, pending.getId()))
+                .hasMessage(CollaborationService.TASK_HAS_DRAFT_MESSAGE);
+        assertThat(tasks).contains(pending);
+
+        draftLookup = id -> false;
+        service.deleteTask(business, pending.getId());
+        assertThat(tasks).doesNotContain(pending);
+    }
+
+    /** Lách bằng cách dời hạn (OVERDUE → PENDING) rồi xoá vẫn bị chặn. */
+    @Test
+    void overdueWithDraftEditedBackToPendingStillCannotBeDeleted() {
+        var service = service(PaymentModel.TASK_WEIGHTED);
+        Task late = service.createTask(business, workspace.getId(), "A", null, now.minusSeconds(60),
+                new BigDecimal("50"));
+        late.markOverdueIfLate(now);
+        draftLookup = id -> true;
+        service.updateTask(business, late.getId(), "A", null, deadline(), new BigDecimal("50"), null, null);
+        assertThat(late.getStatus()).isEqualTo(TaskStatus.PENDING);
+        assertThatThrownBy(() -> service.deleteTask(business, late.getId()))
+                .hasMessage(CollaborationService.TASK_HAS_DRAFT_MESSAGE);
+        assertThat(tasks).contains(late);
+    }
+
+    @Test
+    void nonOwnerRejectedBeforeAskingContent() {
         var service = service(PaymentModel.TASK_WEIGHTED);
         Task pending = service.createTask(business, workspace.getId(), "A", null, deadline(), new BigDecimal("50"));
         draftLookup = id -> {
-            throw new AssertionError("PENDING task không cần hỏi content-service");
+            throw new AssertionError("không phải chủ campaign: 403 trước, không hỏi content-service");
         };
-        service.deleteTask(business, pending.getId());
-        assertThat(tasks).doesNotContain(pending);
+        assertThatThrownBy(() -> service.deleteTask(otherBusiness, pending.getId()))
+                .isInstanceOf(OperationNotPermittedException.class);
+        assertThat(tasks).contains(pending);
     }
 
     @Test

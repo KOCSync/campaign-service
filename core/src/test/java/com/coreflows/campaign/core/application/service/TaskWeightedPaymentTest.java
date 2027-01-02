@@ -274,8 +274,10 @@ class TaskWeightedPaymentTest {
         TransactionPort tx = new TransactionPort() {
             @Override public <T> T inTransaction(Supplier<T> action) { return action.get(); }
         };
-        return new CollaborationService(campaigns, invitations, workspaces, taskRepo, null, tx,
+        var service = new CollaborationService(campaigns, invitations, workspaces, taskRepo, null, tx,
                 null, null, Clock.fixed(now, ZoneOffset.UTC));
+        service.setTaskDrafts(id -> false); // content-service giả: chưa có bản nháp
+        return service;
     }
 
     private Instant deadline() {

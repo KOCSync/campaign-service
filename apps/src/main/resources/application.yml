@@ -41,9 +41,10 @@ spring:
 campaign:
   content:
     base-url: ${CONTENT_SERVICE_URL:}
-    # Internal secret chung: hỏi content-service task đã có bản nháp chưa trước khi xoá task quá hạn chưa bắt đầu.
-    # Thiếu URL / secret hoặc gọi lỗi → chặn xoá task đó (503).
-    internal-secret: ${CONTENT_INTERNAL_SECRET:}
+    # Internal secret chung (mọi *_INTERNAL_SECRET cùng một giá trị): hỏi content-service task đã có bản nháp chưa
+    # trước khi xoá task. Chưa có CONTENT_INTERNAL_SECRET thì dùng KOC_INTERNAL_SECRET (đã có trong campaign-secrets).
+    # Thiếu URL / secret hoặc gọi lỗi → chặn xoá task (503).
+    internal-secret: ${CONTENT_INTERNAL_SECRET:${KOC_INTERNAL_SECRET:}}
   # Điều kiện onboarding ở service khác. base-url TRỐNG = bỏ qua kiểm tra (service chưa deploy).
   # k8s: http://<service>.dev-<service>.svc.cluster.local/<context path>; secret = internal secret chung.
   business:

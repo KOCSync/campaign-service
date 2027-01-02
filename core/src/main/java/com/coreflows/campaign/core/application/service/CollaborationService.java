@@ -185,26 +185,32 @@ public class CollaborationService implements CollaborationUseCase {
 
     @Override
     public void deleteTask(Actor actor, UUID taskId) {
+        // KOC đã có bản nháp cho task bên content-service (PENDING, hoặc OVERDUE từ PENDING — kể cả task quá hạn vừa
+        // được dời hạn về PENDING): không xoá, tránh bản nháp mồ côi. Không hỏi được content-service → 503, không xoá
+        // liều. Hỏi TRƯỚC transaction (không giữ khoá task / workspace trong lúc gọi HTTP, tối đa vài giây); kiểm quyền
+        // và trạng thái trước để lỗi 403/422 không bị che bởi 503 và không gọi content thừa.
+        Task current = tasks.findById(taskId).orElseThrow(() -> new NotFoundException("Task", taskId));
+        requireDeletable(actor, current, load(current.getWorkspaceId()));
+        if (taskDrafts == null) {
+            throw new DependencyUnavailableException("Chưa kiểm tra được bản nháp của nhiệm vụ, thử lại sau");
+        }
+        if (taskDrafts.hasDrafts(taskId)) {
+            throw new DomainRuleViolationException(TASK_HAS_DRAFT_MESSAGE);
+        }
         tx.inTransaction(() -> {
             Task task = tasks.findByIdForUpdate(taskId).orElseThrow(() -> new NotFoundException("Task", taskId));
-            Context ctx = loadForUpdate(task.getWorkspaceId());
-            Access.requireOwner(actor, ctx.campaign());
-            requireOpen(ctx);
-            ctx.workspace().requireScoresOpen();
-            task.requireNotStarted();
-            // Task quá hạn chưa bắt đầu (OVERDUE từ PENDING) mà KOC đã có bản nháp bên content-service: không xoá
-            // (mất liên kết bản nháp / bài đăng của KOC). Không hỏi được content-service → 503, không xoá liều.
-            if (task.getStatus() == TaskStatus.OVERDUE) {
-                if (taskDrafts == null) {
-                    throw new DependencyUnavailableException("Chưa kiểm tra được bản nháp của nhiệm vụ, thử lại sau");
-                }
-                if (taskDrafts.hasDrafts(taskId)) {
-                    throw new DomainRuleViolationException(TASK_HAS_DRAFT_MESSAGE);
-                }
-            }
+            // Kiểm lại dưới khoá: campaign có thể vừa dừng / KOC vừa bắt đầu task trong lúc hỏi content-service.
+            requireDeletable(actor, task, loadForUpdate(task.getWorkspaceId()));
             tasks.delete(taskId);
             return null;
         });
+    }
+
+    private static void requireDeletable(Actor actor, Task task, Context ctx) {
+        Access.requireOwner(actor, ctx.campaign());
+        requireOpen(ctx);
+        ctx.workspace().requireScoresOpen();
+        task.requireNotStarted();
     }
 
     @Override
