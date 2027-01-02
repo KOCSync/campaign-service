@@ -231,6 +231,37 @@ class CampaignRecruitmentEdgeCaseTest {
     }
 
     @Test
+    void invitePayoutLimitDefaultBoundary() {
+        campaign = campaign(CampaignStatus.READY_TO_RECRUIT, 2);
+        var service = recruitmentService(now);
+        // 55.555.556 × 90% = 50.000.000 (làm tròn xuống) = hạn mức → được; +1đ → KOC nhận 50.000.001 → chặn.
+        assertThat(RecruitmentService.maxOfferedFee(50_000_000)).isEqualTo(55_555_556);
+        assertThat(RecruitmentService.netAmount(55_555_556)).isEqualTo(50_000_000);
+        assertThat(RecruitmentService.netAmount(55_555_557)).isEqualTo(50_000_001);
+        assertThatThrownBy(() -> service.invite(business, campaign.getId(), kocId, 55_555_557, now.plusSeconds(60)))
+                .isInstanceOf(DomainRuleViolationException.class)
+                .hasMessage("Thù lao tối đa một lời mời là 55555556đ (KOC thực nhận sau phí 10% không vượt hạn mức"
+                        + " một lệnh chi 50000000đ)");
+        assertThatThrownBy(() -> service.invite(business, campaign.getId(), kocId, Long.MAX_VALUE, now.plusSeconds(60)))
+                .isInstanceOf(DomainRuleViolationException.class);
+        assertThat(invitations).isEmpty();
+        assertThat(service.invite(business, campaign.getId(), kocId, 55_555_556, now.plusSeconds(60)).getOfferedFee())
+                .isEqualTo(55_555_556);
+    }
+
+    @Test
+    void invitePayoutLimitConfigurable() {
+        campaign = campaign(CampaignStatus.READY_TO_RECRUIT, 2);
+        var service = recruitmentService(now);
+        service.setMaxPayoutAmount(9_000);
+        assertThat(RecruitmentService.maxOfferedFee(9_000)).isEqualTo(10_001);
+        assertThatThrownBy(() -> service.invite(business, campaign.getId(), kocId, 10_002, now.plusSeconds(60)))
+                .hasMessageContaining("10001đ");
+        assertThat(service.invite(business, campaign.getId(), kocId, 10_001, now.plusSeconds(60))).isNotNull();
+        assertThatThrownBy(() -> service.setMaxPayoutAmount(0)).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
     void expireJobExpiresOnlyPendingAtOrPastDeadline() {
         campaign = campaign(CampaignStatus.READY_TO_RECRUIT, 2);
         Invitation due = invitation(InvitationStatus.PENDING);

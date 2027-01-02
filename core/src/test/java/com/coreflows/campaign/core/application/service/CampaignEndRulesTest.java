@@ -144,17 +144,125 @@ class CampaignEndRulesTest {
     }
 
     @Test
-    void cancelledWorkspaceStillBlocksUnscoredDoneTaskAndWrongWeightTotal() {
+    void cancelledWorkspaceBlocksUnscoredDoneTaskButNotWeightTotal() {
         Task t = task(ws, "60", null);
         done(t);
         cancel();
         var service = collab();
         assertThatThrownBy(() -> service.finalizeScores(business, ws.getId()))
                 .hasMessage("Còn 1 nhiệm vụ chưa chấm điểm");
+        assertThat(ws.isScoresFinalized()).isFalse();
+        service.scoreTask(business, t.getId(), 5);
+        // Campaign dừng / huỷ: không đòi tổng 100% — KOC nhận theo phần task DONE.
+        assertThat(service.finalizeScores(business, ws.getId()).workspace().isScoresFinalized()).isTrue();
+    }
+
+    @Test
+    void completedCampaignStillRequiresWeightTotal100() {
+        Task t = task(ws, "60", null);
+        done(t);
+        end(CampaignStatus.COMPLETED);
+        var service = collab();
         service.scoreTask(business, t.getId(), 5);
         assertThatThrownBy(() -> service.finalizeScores(business, ws.getId()))
                 .hasMessage("Tổng tỷ lệ các nhiệm vụ phải đúng 100% (hiện tại 60%)");
         assertThat(ws.isScoresFinalized()).isFalse();
+    }
+
+    // ================================================================ dừng campaign đang chạy
+
+    @Test
+    void stopActiveCampaignCancelsWorkspacesAndInvitationsKeepsTasks() {
+        Task done = task(ws, "60", null);
+        done(done);
+        Task pending = task(ws, "40", null);
+        Invitation open = invitation(InvitationStatus.PENDING);
+        Invitation declined = invitation(InvitationStatus.DECLINED);
+
+        Campaign stopped = campaigns().stop(business, campaign.getId(), "  Sản phẩm bị thu hồi  ");
+
+        assertThat(stopped.getStatus()).isEqualTo(CampaignStatus.CANCELLED);
+        assertThat(stopped.getStopReason()).isEqualTo("Sản phẩm bị thu hồi");
+        assertThat(ws.getStatus()).isEqualTo(WorkspaceStatus.CANCELLED);
+        assertThat(open.getStatus()).isEqualTo(InvitationStatus.CANCELLED);
+        assertThat(declined.getStatus()).isEqualTo(InvitationStatus.DECLINED);
+        assertThat(invitations.get(0).getStatus()).isEqualTo(InvitationStatus.CANCELLED); // lời mời ACCEPTED của ws
+        assertThat(done.getStatus()).isEqualTo(TaskStatus.DONE);
+        assertThat(pending.getStatus()).isEqualTo(TaskStatus.PENDING);
+    }
+
+    @Test
+    void stopThenScoreAndFinalizeWithPartialWeight() {
+        Task done = task(ws, "60", null);
+        done(done);
+        task(ws, "40", null);
+        campaigns().stop(business, campaign.getId(), "Dừng sớm");
+        var service = collab();
+        assertThatThrownBy(() -> service.finalizeScores(business, ws.getId()))
+                .hasMessage("Còn 1 nhiệm vụ chưa chấm điểm");
+        service.scoreTask(business, done.getId(), 8);
+        assertThat(service.finalizeScores(business, ws.getId()).workspace().isScoresFinalized()).isTrue();
+    }
+
+    @Test
+    void stopBlockedWhileTaskSubmitted() {
+        submittedTask(ws);
+        Workspace other = workspace();
+        submittedTask(other);
+        assertThatThrownBy(() -> campaigns().stop(business, campaign.getId(), "Dừng sớm"))
+                .isInstanceOf(DomainRuleViolationException.class)
+                .hasMessage("Còn 2 nhiệm vụ đã nộp chờ duyệt — duyệt hoặc yêu cầu sửa trước khi dừng chiến dịch");
+        assertThat(campaign.getStatus()).isEqualTo(CampaignStatus.ACTIVE);
+        assertThat(ws.getStatus()).isEqualTo(WorkspaceStatus.ACTIVE);
+        assertThat(campaign.getStopReason()).isNull();
+    }
+
+    @Test
+    void stopRequiresReasonLength() {
+        for (String bad : new String[] {null, "", "   ", "abcd", "  abcd  ", "x".repeat(501)}) {
+            assertThatThrownBy(() -> campaigns().stop(business, campaign.getId(), bad))
+                    .isInstanceOf(DomainRuleViolationException.class)
+                    .hasMessage("Lý do dừng chiến dịch phải dài 5–500 ký tự");
+        }
+        assertThat(campaign.getStatus()).isEqualTo(CampaignStatus.ACTIVE);
+        assertThat(campaigns().stop(business, campaign.getId(), "abcde").getStopReason()).isEqualTo("abcde");
+    }
+
+    @Test
+    void stopMaxReasonLengthAccepted() {
+        assertThat(campaigns().stop(business, campaign.getId(), "x".repeat(500)).getStopReason()).hasSize(500);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = CampaignStatus.class, names = {"DRAFT", "READY_TO_RECRUIT", "COMPLETED", "CANCELLED"})
+    void stopOnlyForActiveCampaign(CampaignStatus status) {
+        campaign = campaign(status, PaymentModel.TASK_WEIGHTED, 3);
+        assertThatThrownBy(() -> campaigns().stop(business, campaign.getId(), "Dừng sớm"))
+                .isInstanceOf(DomainRuleViolationException.class)
+                .hasMessageContaining("must be active");
+        assertThat(campaign.getStatus()).isEqualTo(status);
+    }
+
+    @Test
+    void stopOnlyByOwner() {
+        Actor other = new Actor(UUID.randomUUID(), UserRole.BUSINESS, UUID.randomUUID(), null);
+        assertThatThrownBy(() -> campaigns().stop(other, campaign.getId(), "Dừng sớm"))
+                .isNotInstanceOf(DomainRuleViolationException.class);
+        assertThat(campaign.getStatus()).isEqualTo(CampaignStatus.ACTIVE);
+    }
+
+    @Test
+    void stopWithoutWorkspaces() {
+        workspaces.clear();
+        invitations.clear();
+        assertThat(campaigns().stop(business, campaign.getId(), "Dừng sớm").getStatus())
+                .isEqualTo(CampaignStatus.CANCELLED);
+    }
+
+    @Test
+    void cancelStillRejectsActiveCampaign() {
+        assertThatThrownBy(() -> campaigns().cancel(business, campaign.getId()))
+                .hasMessage("Cannot cancel an active campaign with KOC already onboarded");
     }
 
     @Test

@@ -63,6 +63,10 @@ public final class CampaignEntities {
         @Column(name = "target_platforms")
         private String targetPlatforms;
 
+        /** Lý do Business dừng campaign đang chạy (ACTIVE → CANCELLED). */
+        @Column(name = "stop_reason", length = 500)
+        private String stopReason;
+
         public CampaignJpaEntity(UUID id, UUID businessId) {
             this.id = id;
             this.businessId = businessId;

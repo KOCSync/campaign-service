@@ -61,6 +61,26 @@ class ApprovedDraftReconciliationTest {
         assertThat(service.reconcileApprovedDraft(owner, task.getId(), "jwt").getStatus()).isEqualTo(TaskStatus.DONE);
     }
 
+    @Test
+    void approvedDraftStillCompletesTaskOnCancelledWorkspaceUntilFinalized() {
+        // Campaign bị dừng sau khi Business duyệt bản nháp nhưng trước khi sync task → KOC vẫn được tính phần này.
+        task.start();
+        workspace.close(true);
+        var service = service((taskId, campaignId, ownerId, token) -> true);
+        assertThat(service.reconcileApprovedDraft(owner, task.getId(), "jwt").getStatus()).isEqualTo(TaskStatus.DONE);
+    }
+
+    @Test
+    void approvedDraftRejectedAfterScoresFinalized() {
+        task.start();
+        workspace.close(true);
+        workspace.finalizeScores(now);
+        var service = service((taskId, campaignId, ownerId, token) -> true);
+        assertThatThrownBy(() -> service.reconcileApprovedDraft(owner, task.getId(), "jwt"))
+                .hasMessageContaining("đã được chốt");
+        assertThat(task.getStatus()).isEqualTo(TaskStatus.IN_PROGRESS);
+    }
+
     private CollaborationService service(ApprovedDraftLookupPort lookup) {
         return service(lookup, null);
     }

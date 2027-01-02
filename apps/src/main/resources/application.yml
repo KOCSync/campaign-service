@@ -66,6 +66,9 @@ campaign:
   # Campaign COMPLETED: chờ bao lâu (số đo KPI đăng + 7 ngày) rồi mới cho chốt điểm với task KPI chưa có số đo = 0%.
   kpi:
     settle-grace: ${CAMPAIGN_KPI_SETTLE_GRACE:10d}
+  invitation:
+    # Hạn mức một lệnh chi PayOS (KOC thực nhận sau phí 10%) — cùng env với payment-service để dùng chung 1 giá trị.
+    max-payout-amount: ${PAYOUT_MAX_AMOUNT:50000000}
   jobs:
     enabled: ${CAMPAIGN_JOBS_ENABLED:true}
     interval: ${CAMPAIGN_JOBS_INTERVAL:PT1M}

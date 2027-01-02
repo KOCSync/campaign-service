@@ -86,6 +86,10 @@ public final class Dtos {
     public record MilestonesRequest(@NotNull List<@Valid MilestoneItem> milestones) {
     }
 
+    /** Business dừng campaign đang chạy: bắt buộc lý do 5..500 ký tự. */
+    public record StopCampaignRequest(@NotBlank @Size(min = 5, max = 500) String reason) {
+    }
+
     public record BudgetChangeRequest(@NotNull @PositiveOrZero BigDecimal newBudget, @NotBlank String reason) {
     }
 
@@ -144,7 +148,8 @@ public final class Dtos {
                                    Integer requiredKocQty, PaymentModel paymentModel, CampaignStatus status,
                                    LocalDate startDate, LocalDate endDate, RequirementResponse requirement,
                                    List<String> contentFormats, List<String> targetPlatforms, List<KpiResponse> kpis,
-                                   List<MilestoneResponse> milestones, int acceptedKocQty, Audit audit) {
+                                   List<MilestoneResponse> milestones, int acceptedKocQty, String stopReason,
+                                   Audit audit) {
 
         public static CampaignResponse from(Campaign c, int acceptedKocQty) {
             CampaignDetails d = c.getDetails();
@@ -157,6 +162,7 @@ public final class Dtos {
                     c.getMilestones().stream().map(m -> new MilestoneResponse(m.id(), m.name(), m.dueDate(),
                             m.weightPercent())).toList(),
                     acceptedKocQty,
+                    c.getStopReason(),
                     Audit.from(c.getAudit()));
         }
     }
