@@ -64,8 +64,11 @@ class WorkspaceNotificationTest {
                 data.set(metadata);
             }
         };
+        var tx = new com.coreflows.campaign.core.application.port.out.TransactionPort() {
+            @Override public <T> T inTransaction(java.util.function.Supplier<T> action) { return action.get(); }
+        };
         var service = new CollaborationService(campaigns, invitations, workspaces, null, messages,
-                null, identity, notification, Clock.fixed(now, ZoneOffset.UTC));
+                tx, identity, notification, Clock.fixed(now, ZoneOffset.UTC));
 
         service.sendMessage(new Actor(UUID.randomUUID(), UserRole.BUSINESS, businessId, null),
                 workspace.getId(), "Nhắc nhiệm vụ quá hạn");

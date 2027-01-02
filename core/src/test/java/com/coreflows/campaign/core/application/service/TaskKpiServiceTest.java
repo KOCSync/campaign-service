@@ -314,6 +314,75 @@ class TaskKpiServiceTest {
     }
 
     @Test
+    void overdueFromPendingWithKocDraftCannotBeDeleted() {
+        var service = service(PaymentModel.TASK_WEIGHTED);
+        Task late = service.createTask(business, workspace.getId(), "A", null, now.minusSeconds(60),
+                new BigDecimal("50"));
+        late.markOverdueIfLate(now);
+        draftLookup = id -> {
+            draftLookups.add(id);
+            return true;
+        };
+
+        assertThatThrownBy(() -> service.deleteTask(business, late.getId()))
+                .isInstanceOf(DomainRuleViolationException.class)
+                .hasMessage(CollaborationService.TASK_HAS_DRAFT_MESSAGE);
+        assertThat(draftLookups).containsExactly(late.getId());
+        assertThat(tasks).contains(late);
+        // Sửa vẫn được như trước (chỉ chặn xoá).
+        assertThat(service.updateTask(business, late.getId(), "A2", null, deadline(), new BigDecimal("50"), null, null)
+                .getStatus()).isEqualTo(TaskStatus.PENDING);
+    }
+
+    @Test
+    void overdueFromPendingDeleteBlockedWhenContentUnavailable() {
+        var service = service(PaymentModel.TASK_WEIGHTED);
+        Task late = service.createTask(business, workspace.getId(), "A", null, now.minusSeconds(60),
+                new BigDecimal("50"));
+        late.markOverdueIfLate(now);
+        draftLookup = id -> {
+            throw new com.coreflows.campaign.core.domain.exception.DependencyUnavailableException("content down");
+        };
+        assertThatThrownBy(() -> service.deleteTask(business, late.getId()))
+                .isInstanceOf(com.coreflows.campaign.core.domain.exception.DependencyUnavailableException.class);
+        assertThat(tasks).contains(late);
+
+        // Chưa nối content-service (port null) cũng chặn, không xoá liều.
+        var unwired = service(PaymentModel.TASK_WEIGHTED);
+        unwired.setTaskDrafts(null);
+        Task late2 = unwired.createTask(business, workspace.getId(), "B", null, now.minusSeconds(60),
+                new BigDecimal("50"));
+        late2.markOverdueIfLate(now);
+        assertThatThrownBy(() -> unwired.deleteTask(business, late2.getId()))
+                .isInstanceOf(com.coreflows.campaign.core.domain.exception.DependencyUnavailableException.class);
+        assertThat(tasks).contains(late2);
+    }
+
+    @Test
+    void pendingTaskDeleteDoesNotAskContent() {
+        var service = service(PaymentModel.TASK_WEIGHTED);
+        Task pending = service.createTask(business, workspace.getId(), "A", null, deadline(), new BigDecimal("50"));
+        draftLookup = id -> {
+            throw new AssertionError("PENDING task không cần hỏi content-service");
+        };
+        service.deleteTask(business, pending.getId());
+        assertThat(tasks).doesNotContain(pending);
+    }
+
+    @Test
+    void overdueFromInProgressRejectedBeforeAskingContent() {
+        var service = service(PaymentModel.TASK_WEIGHTED);
+        Task started = service.createTask(business, workspace.getId(), "A", null, now.minusSeconds(60),
+                new BigDecimal("50"));
+        started.start();
+        started.markOverdueIfLate(now);
+        draftLookup = id -> {
+            throw new AssertionError("task đã bắt đầu bị chặn trước, không hỏi content-service");
+        };
+        assertThatThrownBy(() -> service.deleteTask(business, started.getId())).hasMessageContaining("chưa bắt đầu");
+    }
+
+    @Test
     void overdueFromPendingCannotBeEditedAfterScoresFinalized() {
         var service = service(PaymentModel.TASK_WEIGHTED);
         Task done = service.createTask(business, workspace.getId(), "A", null, deadline(), new BigDecimal("100"));
@@ -331,6 +400,9 @@ class TaskKpiServiceTest {
 
     private Workspace workspace;
     private Campaign campaign;
+    /** content-service giả: mặc định task chưa có bản nháp. */
+    private com.coreflows.campaign.core.application.port.out.TaskDraftLookupPort draftLookup = id -> false;
+    private final List<UUID> draftLookups = new ArrayList<>();
 
     private CollaborationService service(PaymentModel model) {
         campaign = Campaign.draft(businessId, "CPNTEST",
@@ -365,8 +437,10 @@ class TaskKpiServiceTest {
             @Override public <T> T inTransaction(Supplier<T> action) { return action.get(); }
         };
         tasks.clear();
-        return new CollaborationService(campaigns, invitations, workspaces, taskRepo, null, tx,
+        var service = new CollaborationService(campaigns, invitations, workspaces, taskRepo, null, tx,
                 null, null, Clock.fixed(now, ZoneOffset.UTC));
+        service.setTaskDrafts(id -> draftLookup.hasDrafts(id));
+        return service;
     }
 
     private Instant deadline() {

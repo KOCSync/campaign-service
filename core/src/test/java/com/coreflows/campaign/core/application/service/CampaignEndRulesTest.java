@@ -661,6 +661,117 @@ class CampaignEndRulesTest {
         assertThat(empty.settleUnmeasuredKpi()).isFalse(); // gọi lại không đổi
     }
 
+    // ================================================================ completed_at làm mốc grace
+
+    @Test
+    void completeSetsCompletedAtButStopAndCancelDoNot() {
+        campaigns().complete(business, campaign.getId());
+        assertThat(campaign.getStatus()).isEqualTo(CampaignStatus.COMPLETED);
+        assertThat(campaign.getCompletedAt()).isEqualTo(now);
+
+        campaign = campaign(CampaignStatus.ACTIVE, PaymentModel.TASK_WEIGHTED, 3);
+        campaigns().stop(business, campaign.getId(), "Sản phẩm bị thu hồi");
+        assertThat(campaign.getCompletedAt()).isNull();
+
+        campaign = campaign(CampaignStatus.READY_TO_RECRUIT, PaymentModel.TASK_WEIGHTED, 3);
+        campaigns().cancel(business, campaign.getId());
+        assertThat(campaign.getCompletedAt()).isNull();
+    }
+
+    @Test
+    void graceCountsFromCompletedAtEvenIfUpdatedAtIsLater() {
+        Task kpi = task(ws, "100", 1000L);
+        done(kpi);
+        // Hoàn thành đúng 10 ngày trước (mốc bao gồm); updatedAt bị đẩy tới hôm nay (vd. ghi lại dòng campaign).
+        completedAt(now.minus(CollaborationService.DEFAULT_KPI_SETTLE_GRACE), now);
+        assertThat(collab().finalizeScores(business, ws.getId()).workspace().isScoresFinalized()).isTrue();
+        assertThat(kpi.getAchievedPercent()).isEqualByComparingTo("0");
+        assertThat(kpi.getAchievedPercentReason()).isEqualTo(Task.UNMEASURED_SETTLE_REASON);
+    }
+
+    @Test
+    void graceFromCompletedAtStillWaitsEvenIfUpdatedAtIsOld() {
+        Task kpi = task(ws, "100", 1000L);
+        done(kpi);
+        // Hoàn thành 2026-12-31 00:00Z (07:00 VN) → chờ tới 07:00 10/01/2027, dù updatedAt đã cũ hơn 10 ngày.
+        completedAt(Instant.parse("2026-12-31T00:00:00Z"), now.minus(java.time.Duration.ofDays(20)));
+        assertThatThrownBy(() -> collab().finalizeScores(business, ws.getId()))
+                .hasMessage("Còn 1 nhiệm vụ chưa có % KPI — Chờ số đo KPI tới 07:00 10/01/2027 (hoặc chỉnh tay % đạt)");
+        assertThat(kpi.getAchievedPercent()).isNull();
+        assertThat(ws.isScoresFinalized()).isFalse();
+    }
+
+    @Test
+    void graceFromCompletedAtOneNanoBeforeBoundaryWaits() {
+        Task kpi = task(ws, "100", 1000L);
+        done(kpi);
+        completedAt(now.minus(CollaborationService.DEFAULT_KPI_SETTLE_GRACE).plusNanos(1), null);
+        assertThatThrownBy(() -> collab().finalizeScores(business, ws.getId())).hasMessageContaining("Chờ số đo KPI tới");
+    }
+
+    // ================================================================ chặn thao tác sau khi dừng
+
+    @Test
+    void stoppedCampaignBlocksWorkspaceOperationsWithClearMessage() {
+        Task pending = task(ws, "50", null);
+        Task late = task(ws, "50", null);
+        late.markOverdueIfLate(deadline().plusSeconds(1));
+        Invitation inv = invitations.stream().filter(i -> i.getId().equals(ws.getInvitationId())).findFirst()
+                .orElseThrow();
+        Actor koc = new Actor(UUID.randomUUID(), UserRole.KOC, null, inv.getKocId());
+        campaigns().stop(business, campaign.getId(), "Sản phẩm bị thu hồi");
+        var service = collab();
+        String stopped = CollaborationService.CAMPAIGN_STOPPED_MESSAGE;
+
+        assertThatThrownBy(() -> service.confirmAgreement(koc, ws.getId())).hasMessage(stopped);
+        assertThatThrownBy(() -> service.reviseTerms(business, ws.getId(), "v2")).hasMessage(stopped);
+        assertThatThrownBy(() -> service.createTask(business, ws.getId(), "X", null, deadline(), BigDecimal.ONE,
+                null, null)).hasMessage(stopped);
+        assertThatThrownBy(() -> service.updateTask(business, pending.getId(), "X", null, deadline(),
+                new BigDecimal("50"), null, null)).hasMessage(stopped);
+        assertThatThrownBy(() -> service.deleteTask(business, pending.getId())).hasMessage(stopped);
+        assertThatThrownBy(() -> service.changeTaskStatus(koc, pending.getId(), TaskAction.START)).hasMessage(stopped);
+        assertThatThrownBy(() -> service.extendOverdue(business, late.getId(), deadline().plusSeconds(86_400)))
+                .hasMessage(stopped);
+        assertThatThrownBy(() -> service.sendMessage(business, ws.getId(), "Xin chào")).hasMessage(stopped);
+        assertThat(tasks).hasSize(2);
+        assertThat(pending.getStatus()).isEqualTo(TaskStatus.PENDING);
+        assertThat(late.getStatus()).isEqualTo(TaskStatus.OVERDUE);
+        assertThat(ws.getStatus()).isEqualTo(WorkspaceStatus.CANCELLED);
+    }
+
+    /** Phòng thủ: campaign CANCELLED mà workspace còn ACTIVE (dữ liệu lệch) vẫn bị chặn theo trạng thái campaign. */
+    @Test
+    void cancelledCampaignBlocksEvenIfWorkspaceStillActive() {
+        Task pending = task(ws, "50", null);
+        campaign = campaign(CampaignStatus.CANCELLED, PaymentModel.TASK_WEIGHTED, 3);
+        assertThat(ws.getStatus()).isEqualTo(WorkspaceStatus.ACTIVE);
+        var service = collab();
+        assertThatThrownBy(() -> service.createTask(business, ws.getId(), "X", null, deadline(), BigDecimal.ONE,
+                null, null)).hasMessage(CollaborationService.CAMPAIGN_STOPPED_MESSAGE);
+        assertThatThrownBy(() -> service.deleteTask(business, pending.getId()))
+                .hasMessage(CollaborationService.CAMPAIGN_STOPPED_MESSAGE);
+        assertThat(tasks).contains(pending);
+    }
+
+    @Test
+    void completedCampaignKeepsWorkspaceClosedError() {
+        task(ws, "100", null);
+        end(CampaignStatus.COMPLETED);
+        assertThatThrownBy(() -> collab().createTask(business, ws.getId(), "X", null, deadline(), BigDecimal.ONE,
+                null, null)).hasMessage("Workspace is closed");
+    }
+
+    @Test
+    void confirmAgreementLocksWorkspace() {
+        ws.reviseTerms("v2");
+        Invitation inv = invitations.stream().filter(i -> i.getId().equals(ws.getInvitationId())).findFirst()
+                .orElseThrow();
+        collab().confirmAgreement(new Actor(UUID.randomUUID(), UserRole.KOC, null, inv.getKocId()), ws.getId());
+        assertThat(workspaceLocks).containsEntry(ws.getId(), 1);
+        assertThat(ws.isKocOnboarded()).isTrue();
+    }
+
     // ================================================================ fixtures
 
     private Campaign campaign(CampaignStatus status, PaymentModel model, Integer kocQty) {
@@ -678,6 +789,14 @@ class CampaignEndRulesTest {
     /** Kết thúc đã quá grace mặc định (10 ngày) — luật cũ: task KPI chưa có số đo tính 0% khi chốt. */
     private void end(CampaignStatus status) {
         endAt(status, now.minus(CollaborationService.DEFAULT_KPI_SETTLE_GRACE).minusSeconds(1));
+    }
+
+    /** Campaign COMPLETED có cột completed_at (khác updatedAt). */
+    private void completedAt(Instant completedAt, Instant updatedAt) {
+        campaign = Campaign.restore(campaign.getId(), "CPNTEST", businessId, campaign.getDetails(),
+                CampaignStatus.COMPLETED, null, List.of(), List.of(), List.of(), null, null, completedAt,
+                updatedAt == null ? null : new AuditInfo(updatedAt, null, updatedAt, null));
+        workspaces.forEach(w -> w.close(false));
     }
 
     private void endAt(CampaignStatus status, Instant endedAt) {

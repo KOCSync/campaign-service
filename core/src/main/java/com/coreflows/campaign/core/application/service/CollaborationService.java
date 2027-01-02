@@ -16,6 +16,8 @@ import com.coreflows.campaign.core.application.port.out.TransactionPort;
 import com.coreflows.campaign.core.application.port.out.TaskRevisionRepositoryPort;
 import com.coreflows.campaign.core.application.port.out.TaskRevisionRepositoryPort.Revision;
 import com.coreflows.campaign.core.domain.exception.ConflictException;
+import com.coreflows.campaign.core.application.port.out.TaskDraftLookupPort;
+import com.coreflows.campaign.core.domain.exception.DependencyUnavailableException;
 import com.coreflows.campaign.core.domain.exception.DomainRuleViolationException;
 import com.coreflows.campaign.core.domain.exception.NotFoundException;
 import com.coreflows.campaign.core.domain.exception.OperationNotPermittedException;
@@ -61,6 +63,12 @@ public class CollaborationService implements CollaborationUseCase {
     private final Clock clock;
     private ApprovedDraftLookupPort approvedDrafts;
     private TaskRevisionRepositoryPort revisions;
+    /** content-service: task đã có bản nháp chưa — null (chưa nối) thì coi như không kiểm được → chặn xoá task quá hạn. */
+    private TaskDraftLookupPort taskDrafts;
+
+    public static final String CAMPAIGN_STOPPED_MESSAGE = "Chiến dịch đã dừng — không thực hiện thao tác này được nữa";
+    public static final String TASK_HAS_DRAFT_MESSAGE =
+            "KOC đã có bản nháp cho nhiệm vụ này — không xoá được nhiệm vụ quá hạn";
     /** Sau khi campaign COMPLETED bao lâu mới tự tính 0% cho task KPI chưa có số đo (chờ số đo đăng + 7 ngày về). */
     private Duration kpiSettleGrace = DEFAULT_KPI_SETTLE_GRACE;
 
@@ -112,8 +120,10 @@ public class CollaborationService implements CollaborationUseCase {
     @Override
     public WorkspaceView confirmAgreement(Actor actor, UUID workspaceId) {
         return tx.inTransaction(() -> {
-            Context ctx = load(workspaceId);
+            // Khoá workspace như stop/finish: đọc cũ rồi save sẽ ghi đè trạng thái CANCELLED về ACTIVE.
+            Context ctx = loadForUpdate(workspaceId);
             Access.requireKoc(actor, ctx.invitation());
+            requireOpen(ctx);
             ctx.workspace().confirmAgreement(clock.instant());
             return new WorkspaceView(workspaces.save(ctx.workspace()), ctx.invitation());
         });
@@ -122,8 +132,9 @@ public class CollaborationService implements CollaborationUseCase {
     @Override
     public WorkspaceView reviseTerms(Actor actor, UUID workspaceId, String termsVersion) {
         return tx.inTransaction(() -> {
-            Context ctx = load(workspaceId);
+            Context ctx = loadForUpdate(workspaceId);
             Access.requireOwner(actor, ctx.campaign());
+            requireOpen(ctx);
             ctx.workspace().reviseTerms(termsVersion);
             return new WorkspaceView(workspaces.save(ctx.workspace()), ctx.invitation());
         });
@@ -135,7 +146,7 @@ public class CollaborationService implements CollaborationUseCase {
         return tx.inTransaction(() -> {
             Context ctx = loadForUpdate(workspaceId);
             Access.requireOwner(actor, ctx.campaign());
-            ctx.workspace().requireActive();
+            requireOpen(ctx);
             // Cả hai mô hình chi trả: mỗi nhiệm vụ một tỷ lệ % thù lao, tổng các nhiệm vụ của KOC ≤ 100%.
             ctx.workspace().requireScoresOpen();
             if (weightPercent == null) {
@@ -156,7 +167,7 @@ public class CollaborationService implements CollaborationUseCase {
             Task task = tasks.findByIdForUpdate(taskId).orElseThrow(() -> new NotFoundException("Task", taskId));
             Context ctx = loadForUpdate(task.getWorkspaceId());
             Access.requireOwner(actor, ctx.campaign());
-            ctx.workspace().requireActive();
+            requireOpen(ctx);
             ctx.workspace().requireScoresOpen();
             if (weightPercent == null) {
                 throw new DomainRuleViolationException("Nhập tỷ lệ % thù lao cho nhiệm vụ");
@@ -178,9 +189,19 @@ public class CollaborationService implements CollaborationUseCase {
             Task task = tasks.findByIdForUpdate(taskId).orElseThrow(() -> new NotFoundException("Task", taskId));
             Context ctx = loadForUpdate(task.getWorkspaceId());
             Access.requireOwner(actor, ctx.campaign());
-            ctx.workspace().requireActive();
+            requireOpen(ctx);
             ctx.workspace().requireScoresOpen();
             task.requireNotStarted();
+            // Task quá hạn chưa bắt đầu (OVERDUE từ PENDING) mà KOC đã có bản nháp bên content-service: không xoá
+            // (mất liên kết bản nháp / bài đăng của KOC). Không hỏi được content-service → 503, không xoá liều.
+            if (task.getStatus() == TaskStatus.OVERDUE) {
+                if (taskDrafts == null) {
+                    throw new DependencyUnavailableException("Chưa kiểm tra được bản nháp của nhiệm vụ, thử lại sau");
+                }
+                if (taskDrafts.hasDrafts(taskId)) {
+                    throw new DomainRuleViolationException(TASK_HAS_DRAFT_MESSAGE);
+                }
+            }
             tasks.delete(taskId);
             return null;
         });
@@ -257,6 +278,22 @@ public class CollaborationService implements CollaborationUseCase {
         }
     }
 
+    public void setTaskDrafts(TaskDraftLookupPort taskDrafts) {
+        this.taskDrafts = taskDrafts;
+    }
+
+    /**
+     * Thao tác làm việc trên workspace (điều khoản, nhiệm vụ, tin nhắn): campaign đã dừng / huỷ (CANCELLED) thì chặn
+     * với thông báo rõ, rồi mới tới kiểm workspace ACTIVE. Chấm điểm, chỉnh % KPI, chốt điểm và ghi nhận bản nháp đã
+     * duyệt không đi qua đây (vẫn cần để chốt chi trả KOC).
+     */
+    private static void requireOpen(Context ctx) {
+        if (ctx.campaign().getStatus() == CampaignStatus.CANCELLED) {
+            throw new DomainRuleViolationException(CAMPAIGN_STOPPED_MESSAGE);
+        }
+        ctx.workspace().requireActive();
+    }
+
     /** Cấu hình {@code campaign.kpi.settle-grace}; không âm. */
     public void setKpiSettleGrace(Duration grace) {
         if (grace == null || grace.isNegative()) {
@@ -267,9 +304,9 @@ public class CollaborationService implements CollaborationUseCase {
 
     /**
      * Mốc được tự tính 0% cho task KPI chưa có số đo. Campaign CANCELLED: workspace huỷ không nhận số đo nữa → ngay
-     * (trả {@link Instant#MIN}). COMPLETED: thời điểm kết thúc (updatedAt — campaign không sửa được sau khi kết thúc)
-     * + grace. Chưa kết thúc, hoặc thiếu updatedAt (dữ liệu rất cũ — không biết thời điểm kết thúc thật nên không đoán
-     * theo endDate) → null: chưa được tự tính 0%, Business vẫn chỉnh tay % đạt (kèm lý do) để chốt.
+     * (trả {@link Instant#MIN}). COMPLETED: {@code completedAt} + grace; campaign hoàn thành trước khi có cột
+     * completed_at (null) thì dùng updatedAt như trước. Chưa kết thúc, hoặc thiếu cả hai mốc (dữ liệu rất cũ — không biết
+     * thời điểm kết thúc thật nên không đoán theo endDate) → null: chưa được tự tính 0%, Business vẫn chỉnh tay % đạt (kèm lý do) để chốt.
      */
     private Instant kpiSettleAt(Campaign campaign) {
         if (campaign.getStatus() == CampaignStatus.CANCELLED) {
@@ -278,10 +315,9 @@ public class CollaborationService implements CollaborationUseCase {
         if (campaign.getStatus() != CampaignStatus.COMPLETED) {
             return null;
         }
-        if (campaign.getAudit() == null || campaign.getAudit().updatedAt() == null) {
-            return null;
-        }
-        return campaign.getAudit().updatedAt().plus(kpiSettleGrace);
+        Instant completedAt = campaign.getCompletedAt() != null ? campaign.getCompletedAt()
+                : campaign.getAudit() == null ? null : campaign.getAudit().updatedAt();
+        return completedAt == null ? null : completedAt.plus(kpiSettleGrace);
     }
 
     @Override
@@ -394,7 +430,7 @@ public class CollaborationService implements CollaborationUseCase {
             // Khoá workspace (task rồi workspace như scoreTask): kết thúc campaign cũng khoá workspace trước khi đếm task
             // SUBMITTED, nên KOC nộp bài đồng thời không lọt qua kiểm tra "còn task chờ duyệt".
             Context ctx = loadForUpdate(task.getWorkspaceId());
-            ctx.workspace().requireActive();
+            requireOpen(ctx);
             switch (action) {
                 case START, SUBMIT -> {
                     Access.requireKoc(actor, ctx.invitation());
@@ -426,9 +462,10 @@ public class CollaborationService implements CollaborationUseCase {
     public Task extendOverdue(Actor actor, UUID taskId, Instant deadline) {
         Task saved = tx.inTransaction(() -> {
             Task task = tasks.findByIdForUpdate(taskId).orElseThrow(() -> new NotFoundException("Task", taskId));
-            Context ctx = load(task.getWorkspaceId());
+            // Khoá workspace (task rồi workspace): dừng campaign đồng thời không lọt qua kiểm tra workspace ACTIVE.
+            Context ctx = loadForUpdate(task.getWorkspaceId());
             Access.requireOwner(actor, ctx.campaign());
-            ctx.workspace().requireActive();
+            requireOpen(ctx);
             Instant previous = task.getDeadline();
             Instant now = clock.instant();
             task.extendOverdue(deadline, now);
@@ -460,7 +497,8 @@ public class CollaborationService implements CollaborationUseCase {
             var task = tasks.findByIdForUpdate(taskId).orElseThrow(() -> new NotFoundException("Task", taskId));
             var recorded = revisions.find(draftId);
             if (recorded.isPresent()) return new Update(repeatedRevision(task, recorded.get(), deadline), false);
-            ctx.workspace().requireActive();
+            // Đọc lại workspace có khoá: ctx đọc ngoài transaction có thể đã cũ (campaign vừa bị dừng).
+            requireOpen(loadForUpdate(task.getWorkspaceId()));
             var previousDeadline = task.getDeadline();
             var now = clock.instant();
             task.reopenForRevision(deadline, now);
@@ -534,8 +572,12 @@ public class CollaborationService implements CollaborationUseCase {
     public Message sendMessage(Actor actor, UUID workspaceId, String message) {
         Context ctx = load(workspaceId);
         Access.requireParticipant(actor, ctx.campaign(), ctx.invitation());
-        ctx.workspace().requireActive();
-        Message saved = messages.save(Message.send(workspaceId, actor.userId(), message, clock.instant()));
+        requireOpen(ctx);
+        // Ghi tin trong transaction có khoá workspace: campaign dừng chen giữa thì không lọt tin mới.
+        Message saved = tx.inTransaction(() -> {
+            requireOpen(loadForUpdate(workspaceId));
+            return messages.save(Message.send(workspaceId, actor.userId(), message, clock.instant()));
+        });
         notifyParticipant(actor, ctx, workspaceId);
         if (saved.notifiedAt() == null) {
             messages.save(saved.markNotified(clock.instant()));

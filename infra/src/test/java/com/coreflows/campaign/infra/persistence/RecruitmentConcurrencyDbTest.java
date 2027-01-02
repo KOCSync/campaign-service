@@ -247,6 +247,21 @@ class RecruitmentConcurrencyDbTest {
 
     // ------------------------------------------------------------------ helpers
 
+    /** Cột completed_at: lưu khi complete, đọc lại đúng; campaign chưa hoàn thành để null. */
+    @org.junit.jupiter.api.Test
+    void completedAtRoundTrip() {
+        Campaign c = recruitingCampaign("100000000", 1);
+        assertThat(campaigns.findById(c.getId()).orElseThrow().getCompletedAt()).isNull();
+        Campaign active = campaigns.save(Campaign.restore(c.getId(), c.getCode(), c.getBusinessId(), c.getDetails(),
+                CampaignStatus.ACTIVE, c.getRequirement(), c.getContentFormats(), c.getKpis(), c.getMilestones(),
+                c.getStopReason(), c.getMinFeePerKoc(), c.getAudit()));
+        Instant before = Instant.now().minusSeconds(1);
+        campaignService.complete(business, active.getId());
+        Campaign reloaded = campaigns.findById(c.getId()).orElseThrow();
+        assertThat(reloaded.getStatus()).isEqualTo(CampaignStatus.COMPLETED);
+        assertThat(reloaded.getCompletedAt()).isAfter(before).isBeforeOrEqualTo(Instant.now());
+    }
+
     private Campaign recruitingCampaign(String budget, int kocQty) {
         Campaign c = Campaign.draft(businessId, "CPN" + UUID.randomUUID().toString().substring(0, 8),
                 new CampaignDetails("Race", "PR", new BigDecimal(budget), kocQty, PaymentModel.FIXED,

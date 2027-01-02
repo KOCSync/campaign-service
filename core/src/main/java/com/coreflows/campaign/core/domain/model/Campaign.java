@@ -8,6 +8,7 @@ import com.coreflows.campaign.core.domain.model.CampaignChildren.Milestone;
 import com.coreflows.campaign.core.domain.model.CampaignChildren.Requirement;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
@@ -40,6 +41,11 @@ public class Campaign {
      * kiểm thù lao / ngân sách tối thiểu.
      */
     private Long minFeePerKoc;
+    /**
+     * Thời điểm campaign chuyển sang COMPLETED (mốc tính grace chốt KPI). null = chưa hoàn thành, hoặc dữ liệu hoàn
+     * thành trước khi có cột này (bên dùng fallback về updatedAt).
+     */
+    private Instant completedAt;
 
     private Campaign(UUID id, String code, UUID businessId, CampaignDetails details, CampaignStatus status,
                      Requirement requirement, List<ContentFormat> contentFormats, List<Kpi> kpis,
@@ -98,6 +104,17 @@ public class Campaign {
         Campaign c = restore(id, code, businessId, details, status, requirement, contentFormats, kpis, milestones,
                 stopReason, audit);
         c.minFeePerKoc = minFeePerKoc;
+        return c;
+    }
+
+    /** Dung lai tu persistence, kem thoi diem hoan thanh (null = chua hoan thanh / du lieu cu). */
+    public static Campaign restore(UUID id, String code, UUID businessId, CampaignDetails details, CampaignStatus status,
+                                   Requirement requirement, List<ContentFormat> contentFormats, List<Kpi> kpis,
+                                   List<Milestone> milestones, String stopReason, Long minFeePerKoc,
+                                   Instant completedAt, AuditInfo audit) {
+        Campaign c = restore(id, code, businessId, details, status, requirement, contentFormats, kpis, milestones,
+                stopReason, minFeePerKoc, audit);
+        c.completedAt = completedAt;
         return c;
     }
 
@@ -199,9 +216,11 @@ public class Campaign {
         this.status = CampaignStatus.ACTIVE;
     }
 
-    public void complete() {
+    /** ACTIVE → COMPLETED, ghi mốc hoàn thành (grace chốt KPI tính từ đây). */
+    public void complete(Instant now) {
         requireStatus(CampaignStatus.ACTIVE);
         this.status = CampaignStatus.COMPLETED;
+        this.completedAt = Objects.requireNonNull(now, "now");
     }
 
     public void cancel() {
@@ -344,6 +363,10 @@ public class Campaign {
 
     public Long getMinFeePerKoc() {
         return minFeePerKoc;
+    }
+
+    public Instant getCompletedAt() {
+        return completedAt;
     }
 
     public AuditInfo getAudit() {
