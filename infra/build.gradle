@@ -14,3 +14,9 @@ dependencies {
     compileOnly 'org.projectlombok:lombok'
     annotationProcessor 'org.projectlombok:lombok'
 }
+
+// Test DB thật (H2, chế độ PostgreSQL) cho khoá dòng / race condition — máy dev & CI không có Docker cho Testcontainers.
+dependencies {
+    testImplementation 'org.springframework.boot:spring-boot-starter-test'
+    testRuntimeOnly 'com.h2database:h2'
+}

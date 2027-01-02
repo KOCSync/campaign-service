@@ -90,6 +90,7 @@ public class RecruitmentService implements RecruitmentUseCase {
             if (invitations.existsOpen(campaignId, kocId)) {
                 throw new ConflictException("KOC already has an open invitation for this campaign");
             }
+            requireBudgetCoversNewInvitation(campaign, offeredFee);
             return invitations.save(Invitation.send(campaignId, kocId, offeredFee, responseDeadline, clock.instant()));
         });
     }
@@ -145,6 +146,7 @@ public class RecruitmentService implements RecruitmentUseCase {
             if (slots != null && accepted >= slots) {
                 throw new ConflictException("Campaign has no KOC slot left");
             }
+            requireBudgetCoversAccept(campaign, invitation);
             invitation.accept(clock.instant());
             invitations.save(invitation);
             return workspaces.save(Workspace.openFor(invitation.getId()));
@@ -226,6 +228,43 @@ public class RecruitmentService implements RecruitmentUseCase {
             }
             return expired;
         });
+    }
+
+    /**
+     * Tổng thù lao lời mời đã nhận (ACCEPTED) + đang chờ (PENDING) + lời mời mới ≤ ngân sách: mọi lời mời còn mở đều có
+     * đủ tiền nếu KOC nhận. Gọi trong transaction đã khoá campaign. Ngân sách chưa nhập (không xảy ra khi đang tuyển) →
+     * không kiểm.
+     */
+    private void requireBudgetCoversNewInvitation(Campaign campaign, long offeredFee) {
+        java.math.BigDecimal budget = campaign.getDetails().budget();
+        if (budget == null) {
+            return;
+        }
+        long open = invitations.findByCampaignId(campaign.getId()).stream()
+                .filter(i -> i.getStatus() == InvitationStatus.ACCEPTED || i.getStatus() == InvitationStatus.PENDING)
+                .mapToLong(Invitation::getOfferedFee).sum();
+        if (java.math.BigDecimal.valueOf(open).add(java.math.BigDecimal.valueOf(offeredFee)).compareTo(budget) > 0) {
+            throw new DomainRuleViolationException("Vượt ngân sách chiến dịch: tổng thù lao lời mời đã nhận và đang chờ "
+                    + open + "đ + lời mời này " + offeredFee + "đ > ngân sách " + budget.toPlainString() + "đ");
+        }
+    }
+
+    /**
+     * Lưới an toàn khi KOC nhận lời: tổng thù lao đã nhận + lời mời này ≤ ngân sách (lời mời tạo trước rule tổng có
+     * thể vượt). Gọi trong transaction đã khoá campaign.
+     */
+    private void requireBudgetCoversAccept(Campaign campaign, Invitation invitation) {
+        java.math.BigDecimal budget = campaign.getDetails().budget();
+        if (budget == null || invitation.getStatus() != InvitationStatus.PENDING) {
+            return; // sai trạng thái thì để accept() báo lỗi gốc
+        }
+        long accepted = invitations.findByCampaignId(campaign.getId()).stream()
+                .filter(i -> i.getStatus() == InvitationStatus.ACCEPTED)
+                .mapToLong(Invitation::getOfferedFee).sum();
+        if (java.math.BigDecimal.valueOf(accepted + invitation.getOfferedFee()).compareTo(budget) > 0) {
+            throw new DomainRuleViolationException("Ngân sách chiến dịch không còn đủ cho lời mời này — vui lòng liên hệ"
+                    + " doanh nghiệp");
+        }
     }
 
     private Invitation load(UUID id) {

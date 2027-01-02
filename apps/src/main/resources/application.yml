@@ -63,6 +63,11 @@ campaign:
   notification:
     base-url: ${NOTIFICATION_SERVICE_URL:}
     internal-secret: ${NOTIFICATION_INTERNAL_SECRET:}
+  # Payment-service — số tiền Business đã nạp cho campaign (chặn giảm ngân sách khi đã nạp). Thiếu URL / secret hoặc
+  # gọi lỗi → chặn giảm ngân sách (tăng vẫn được).
+  payment:
+    base-url: ${PAYMENT_SERVICE_URL:}
+    internal-secret: ${PAYMENT_INTERNAL_SECRET:}
   # Campaign COMPLETED: chờ bao lâu (số đo KPI đăng + 7 ngày) rồi mới cho chốt điểm với task KPI chưa có số đo = 0%.
   kpi:
     settle-grace: ${CAMPAIGN_KPI_SETTLE_GRACE:10d}

@@ -425,6 +425,7 @@ class CampaignRecruitmentEdgeCaseTest {
 
     @Test
     void inviteHasNoPayoutCapAnymore() {
+        budget = new BigDecimal("300000000");
         campaign = campaign(CampaignStatus.READY_TO_RECRUIT, 2);
         // Trần 55.555.556 (PAYOUT_MAX_AMOUNT) đã bỏ: thù lao lớn vẫn mời được, chỉ giới hạn bởi ngân sách campaign.
         assertThat(recruitmentService(now).invite(business, campaign.getId(), kocId, 300_000_000L,
@@ -504,7 +505,10 @@ class CampaignRecruitmentEdgeCaseTest {
     }
 
     private CampaignService campaignService() {
-        return new CampaignService(campaigns(), invitationRepo(), workspaceRepo(), tx(), Clock.fixed(now, ZoneOffset.UTC));
+        var service = new CampaignService(campaigns(), invitationRepo(), workspaceRepo(), tx(),
+                Clock.fixed(now, ZoneOffset.UTC));
+        service.setFunding(id -> 0L); // chưa nạp tiền: được giảm ngân sách
+        return service;
     }
 
     private RecruitmentService recruitmentService(Instant at) {
